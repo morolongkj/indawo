@@ -1,0 +1,137 @@
+<app-page-header title="Users" subtitle="Staff accounts, their roles and branch access.">
+  <button *appCan="'user.create'" class="btn btn-primary btn-icon" (click)="openCreate()"><i class="bi bi-person-plus"></i> Add user</button>
+</app-page-header>
+
+<div class="card">
+  <div class="card-header bg-white d-flex flex-wrap align-items-center gap-2">
+    <div class="input-group input-group-sm" style="max-width: 280px">
+      <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      <input class="form-control" type="search" placeholder="Search name or email" aria-label="Search users" (input)="onSearch($any($event.target).value)" />
+    </div>
+    <select class="form-select form-select-sm w-auto" aria-label="Filter by role" (change)="setFilter('role_id', $any($event.target).value)">
+      <option value="">All roles</option>
+      @for (role of roles(); track role.id) {
+        <option [value]="role.id">{{ role.name }}</option>
+      }
+    </select>
+    <select class="form-select form-select-sm w-auto" aria-label="Filter by status" (change)="setFilter('status', $any($event.target).value)">
+      <option value="">Any status</option>
+      <option value="active">Active</option>
+      <option value="disabled">Disabled</option>
+    </select>
+  </div>
+
+  @if (loading()) {
+    <app-table-skeleton [rows]="5" [cols]="5" />
+  } @else if (list().length === 0) {
+    <app-empty-state icon="bi-people" title="No users found" message="Add staff so they can sign in and work in Indawo." />
+  } @else {
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead>
+          <tr>
+            <th>Name</th>
+            <th>Roles</th>
+            <th class="d-none d-lg-table-cell">Branches</th>
+            <th class="d-none d-md-table-cell">Last sign-in</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (user of list(); track user.id) {
+            <tr (click)="openEdit(user)">
+              <td>
+                <div class="fw-medium">{{ user.name }}</div>
+                <div class="small text-muted-2">{{ user.email }}</div>
+              </td>
+              <td class="small">{{ roleNames(user) }}</td>
+              <td class="small d-none d-lg-table-cell">{{ branchLabel(user) }}</td>
+              <td class="small text-muted-2 d-none d-md-table-cell">{{ user.last_login_at ? (user.last_login_at | date: 'medium') : 'Never' }}</td>
+              <td><app-status-badge [status]="user.status" /></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pagination [pagination]="pagination()" (pageChange)="goToPage($event)" />
+  }
+</div>
+
+<app-drawer [open]="drawerOpen()" [title]="editing() ? 'Edit user' : 'Add user'" width="560px" (closed)="drawerOpen.set(false)">
+  <form [formGroup]="form" (ngSubmit)="save()" id="user-form" novalidate>
+    <div class="small-caps mb-2">Details</div>
+    <div class="row g-3 mb-4">
+      <div class="col-sm-6">
+        <label class="form-label" for="u-name">Full name</label>
+        <input id="u-name" class="form-control" formControlName="name" />
+        <app-field-error [control]="form.controls.name" label="Name" />
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="u-email">Email</label>
+        <input id="u-email" type="email" class="form-control" formControlName="email" />
+        <app-field-error [control]="form.controls.email" label="Email" />
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="u-title">Job title</label>
+        <input id="u-title" class="form-control" formControlName="job_title" />
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="u-phone">Phone</label>
+        <input id="u-phone" class="form-control" formControlName="phone" />
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="u-pass">{{ editing() ? 'New password' : 'Password' }}</label>
+        <input id="u-pass" type="password" class="form-control" formControlName="password" autocomplete="new-password" [placeholder]="editing() ? 'Leave blank to keep' : ''" />
+        <app-field-error [control]="form.controls.password" label="Password" />
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="u-status">Status</label>
+        <select id="u-status" class="form-select" formControlName="status">
+          <option value="active">Active</option>
+          <option value="disabled">Disabled</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="small-caps mb-2">Roles</div>
+    @if (isSelf()) {
+      <p class="small text-muted-2">You cannot change your own roles.</p>
+    }
+    <div class="list-group mb-4">
+      @for (role of roles(); track role.id) {
+        <label class="list-group-item d-flex gap-2 align-items-start">
+          <input class="form-check-input mt-1" type="checkbox" [checked]="selectedRoles().has(role.id)" [disabled]="isSelf()"
+                 (change)="toggle('roles', role.id, $any($event.target).checked)" />
+          <span>
+            <span class="fw-medium">{{ role.name }}</span>
+            <span class="d-block small text-muted-2">{{ role.description }}</span>
+          </span>
+        </label>
+      }
+    </div>
+
+    <div class="small-caps mb-2">Branch access</div>
+    <div class="form-check form-switch mb-2">
+      <input class="form-check-input" type="checkbox" id="u-all" formControlName="all_branches" [attr.disabled]="canGrantAllBranches() ? null : true" />
+      <label class="form-check-label" for="u-all">Access to all branches</label>
+    </div>
+    @if (!form.controls.all_branches.value) {
+      <div class="d-grid gap-1">
+        @for (branch of branches(); track branch.id) {
+          <label class="form-check">
+            <input class="form-check-input" type="checkbox" [checked]="selectedBranches().has(branch.id)" (change)="toggle('branches', branch.id, $any($event.target).checked)" />
+            <span class="form-check-label">{{ branch.name }} <span class="text-muted-2 small">({{ branch.code }})</span></span>
+          </label>
+        }
+      </div>
+    }
+  </form>
+
+  <ng-container drawer-footer>
+    @if (editing() && !isSelf()) {
+      <button *appCan="'user.delete'" type="button" class="btn btn-outline-danger me-auto" (click)="remove(editing()!)">Delete</button>
+    }
+    <button type="button" class="btn btn-light" (click)="drawerOpen.set(false)">Cancel</button>
+    <button type="submit" form="user-form" class="btn btn-primary" [disabled]="saving()">Save</button>
+  </ng-container>
+</app-drawer>

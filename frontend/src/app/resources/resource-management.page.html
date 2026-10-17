@@ -1,0 +1,105 @@
+@if (loading()) {
+  <div class="card"><div class="card-body"><span class="skeleton mb-3"></span><span class="skeleton"></span></div></div>
+} @else if (resource(); as item) {
+  <app-page-header [title]="item.name" subtitle="Images, pricing rules, closures and availability." [breadcrumbs]="[{ label: 'Resources', link: '/resources' }, { label: item.name }]" />
+
+  <div class="row g-4">
+    <div class="col-12">
+      <section class="card">
+        <div class="card-header d-flex align-items-center"><span>Images</span>@if (canManage) { <label class="btn btn-sm btn-outline-primary ms-auto"><i class="bi bi-upload me-1"></i>Upload<input type="file" accept="image/png,image/jpeg,image/webp" hidden [disabled]="busy()" (change)="upload($event)" /></label> }</div>
+        <div class="card-body">
+          @if (!item.image_urls.length) { <app-empty-state icon="bi-images" title="No images" description="Add images for staff and the public booking page." /> }
+          @else { <div class="image-grid">@for (url of item.image_urls; track url; let index = $index) { <figure><img [src]="url" [alt]="item.name + ' image ' + (index + 1)" />@if (canManage) { <button class="btn btn-sm btn-danger" type="button" aria-label="Remove image" (click)="removeImage(index)"><i class="bi bi-trash"></i></button> }</figure> }</div> }
+        </div>
+      </section>
+    </div>
+
+    <div class="col-xl-7">
+      <section class="card h-100">
+        <div class="card-header">Pricing rules</div>
+        <div class="card-body">
+          @if (!rules().length) { <p class="text-muted-2">No seasonal or weekday adjustments. Base price: <strong>{{ item.price | currency:(item.currency || 'LSL'):'symbol-narrow' }}</strong>.</p> }
+          @else {
+            <div class="list-group list-group-flush border rounded mb-4">
+              @for (rule of rules(); track rule.id) {
+                <div class="list-group-item d-flex align-items-center gap-3">
+                  <div class="flex-fill"><div class="fw-medium">{{ rule.name }}</div><div class="small text-muted-2">{{ rule.rule_type === 'percentage' ? (rule.value + '% adjustment') : ((rule.value | currency:(item.currency || 'LSL'):'symbol-narrow') + ' override') }}@if (rule.starts_on || rule.ends_on) { · {{ rule.starts_on || 'Any date' }} – {{ rule.ends_on || 'Any date' }} }</div></div>
+                  @if (canManage) { <div class="form-check form-switch"><input class="form-check-input" type="checkbox" [checked]="rule.is_active" [attr.aria-label]="'Enable ' + rule.name" (change)="toggleRule(rule, $any($event.target).checked)" /></div><button class="btn btn-sm btn-outline-secondary" type="button" aria-label="Edit price rule" (click)="editRule(rule)"><i class="bi bi-pencil"></i></button><button class="btn btn-sm btn-outline-danger" type="button" aria-label="Delete price rule" (click)="removeRule(rule)"><i class="bi bi-trash"></i></button> }
+                </div>
+              }
+            </div>
+          }
+          @if (canManage) {
+            <form [formGroup]="ruleForm" (ngSubmit)="saveRule()" novalidate>
+              <h3 class="h6">{{ editingRule() ? 'Edit price rule' : 'Add price rule' }}</h3>
+              <div class="row g-3">
+                <div class="col-md-6"><label class="form-label" for="rule-name">Name</label><input id="rule-name" class="form-control" formControlName="name" /><app-field-error [control]="ruleForm.controls.name" label="Name" /></div>
+                <div class="col-md-3"><label class="form-label" for="rule-type">Calculation</label><select id="rule-type" class="form-select" formControlName="rule_type"><option value="override">Set price</option><option value="percentage">Percentage</option></select></div>
+                <div class="col-md-3"><label class="form-label" for="rule-value">Value</label><input id="rule-value" class="form-control" type="number" step="0.01" formControlName="value" /></div>
+                <div class="col-md-4"><label class="form-label" for="rule-from">From <span class="text-muted-2">(optional)</span></label><input id="rule-from" class="form-control" type="date" formControlName="starts_on" /></div>
+                <div class="col-md-4"><label class="form-label" for="rule-to">To <span class="text-muted-2">(optional)</span></label><input id="rule-to" class="form-control" type="date" formControlName="ends_on" /></div>
+                <div class="col-md-4"><label class="form-label" for="rule-priority">Priority</label><input id="rule-priority" class="form-control" type="number" formControlName="priority" /></div>
+                <div class="col-12"><label class="form-label d-block">Days <span class="text-muted-2">(all if none selected)</span></label><div class="d-flex flex-wrap gap-3">@for (day of weekdays; track day.n) { <label class="form-check"><input class="form-check-input" type="checkbox" [checked]="ruleForm.controls.days_of_week.value.includes(day.n)" (change)="weekday(day.n, $any($event.target).checked)" /> <span class="form-check-label">{{ day.label }}</span></label> }</div></div>
+                <div class="col-12 text-end">@if (editingRule()) { <button class="btn btn-light me-2" type="button" (click)="cancelRuleEdit()">Cancel</button> }<button class="btn btn-primary" [disabled]="busy()"><i class="bi me-1" [class.bi-plus-lg]="!editingRule()" [class.bi-check-lg]="editingRule()"></i>{{ editingRule() ? 'Save rule' : 'Add rule' }}</button></div>
+              </div>
+            </form>
+          }
+        </div>
+      </section>
+    </div>
+
+    <div class="col-xl-5">
+      <section class="card h-100">
+        <div class="card-header">Availability search</div>
+        <div class="card-body">
+          <form [formGroup]="checkForm" (ngSubmit)="checkAvailability()" novalidate>
+            <div class="row g-3">
+              <div class="col-sm-6"><label class="form-label" for="check-start">Start</label><input id="check-start" class="form-control" [type]="dateOnly() ? 'date' : 'datetime-local'" formControlName="start" /></div>
+              <div class="col-sm-6"><label class="form-label" for="check-end">End</label><input id="check-end" class="form-control" [type]="dateOnly() ? 'date' : 'datetime-local'" formControlName="end" /></div>
+              <div class="col-sm-5"><label class="form-label" for="check-qty">Quantity</label><input id="check-qty" class="form-control" type="number" min="1" [max]="item.quantity" formControlName="quantity" /></div>
+              <div class="col-sm-7 d-flex align-items-end"><button class="btn btn-primary w-100" [disabled]="busy()"><i class="bi bi-search me-1"></i>Check and quote</button></div>
+            </div>
+          </form>
+          @if (availability(); as result) {
+            <div class="alert mt-3 mb-0" [class.alert-success]="result.available" [class.alert-danger]="!result.available">
+              <div class="fw-semibold"><i class="bi me-1" [class.bi-check-circle]="result.available" [class.bi-x-circle]="!result.available"></i>{{ result.available ? 'Available' : 'Unavailable' }}</div>
+              @if (result.available && quote()) { <div class="mt-1">{{ quote()!.total | currency:(quote()!.currency || item.currency || 'LSL'):'symbol-narrow' }} · {{ result.remaining }} remaining after booking</div> }
+              @for (reason of result.reasons; track reason.code) { <div class="small mt-1">{{ reason.message }}</div> }
+            </div>
+          }
+        </div>
+      </section>
+    </div>
+
+    <div class="col-12">
+      <section class="card">
+        <div class="card-header">Closures and maintenance</div>
+        <div class="card-body">
+          @if (!closures().length) { <p class="text-muted-2">No closures currently affect this resource.</p> }
+          @else { <div class="table-responsive mb-4"><table class="table"><thead><tr><th>Closure</th><th>Period</th><th>Scope</th><th></th></tr></thead><tbody>@for (closure of closures(); track closure.id) { <tr><td><div class="fw-medium">{{ closure.title }}</div><div class="small text-muted-2 text-capitalize">{{ closure.type }}</div></td><td>{{ closure.starts_at | date:'medium' }} – {{ closure.ends_at | date:'medium' }}</td><td>{{ closure.resource_id ? 'This resource' : (closure.branch_id ? 'Branch' : 'Organisation') }}</td><td class="text-end text-nowrap">@if (canManageAvailability) { <button class="btn btn-sm btn-outline-secondary me-1" type="button" aria-label="Edit closure" (click)="editClosure(closure)"><i class="bi bi-pencil"></i></button><button class="btn btn-sm btn-outline-danger" type="button" aria-label="Delete closure" (click)="removeClosure(closure)"><i class="bi bi-trash"></i></button> }</td></tr> }</tbody></table></div> }
+          @if (canManageAvailability) {
+            <form [formGroup]="closureForm" (ngSubmit)="saveClosure()" novalidate>
+              <h3 class="h6">{{ editingClosure() ? 'Edit closure' : 'Block this resource' }}</h3>
+              <div class="row g-3">
+                <div class="col-md-4"><label class="form-label" for="closure-title">Title</label><input id="closure-title" class="form-control" formControlName="title" /><app-field-error [control]="closureForm.controls.title" label="Title" /></div>
+                <div class="col-md-2"><label class="form-label" for="closure-type">Type</label><select id="closure-type" class="form-select" formControlName="type"><option value="blackout">Blackout</option><option value="maintenance">Maintenance</option><option value="closure">Closure</option></select></div>
+                <div class="col-md-3"><label class="form-label" for="closure-start">Starts</label><input id="closure-start" class="form-control" type="datetime-local" formControlName="starts_at" /></div>
+                <div class="col-md-3"><label class="form-label" for="closure-end">Ends</label><input id="closure-end" class="form-control" type="datetime-local" formControlName="ends_at" /></div>
+                @if (item.quantity > 1) { <div class="col-md-2"><label class="form-label" for="closure-qty">Units blocked</label><input id="closure-qty" class="form-control" type="number" min="1" [max]="item.quantity" formControlName="quantity" /></div> }
+                <div [class.col-md-8]="item.quantity > 1" [class.col-md-10]="item.quantity <= 1"><label class="form-label" for="closure-notes">Notes</label><input id="closure-notes" class="form-control" formControlName="notes" /></div>
+                <div class="col-md-2 d-flex align-items-end gap-1">@if (editingClosure()) { <button class="btn btn-light" type="button" aria-label="Cancel edit" (click)="cancelClosureEdit()"><i class="bi bi-x-lg"></i></button> }<button class="btn btn-primary flex-fill" [disabled]="busy()">{{ editingClosure() ? 'Save' : 'Add closure' }}</button></div>
+              </div>
+            </form>
+          }
+        </div>
+      </section>
+    </div>
+  </div>
+}
+
+<style>
+  .image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .75rem; }
+  .image-grid figure { height: 140px; margin: 0; border-radius: .5rem; overflow: hidden; position: relative; background: #f1f2f4; }
+  .image-grid img { width: 100%; height: 100%; object-fit: cover; }
+  .image-grid button { position: absolute; top: .5rem; right: .5rem; }
+</style>

@@ -1,0 +1,96 @@
+<div class="shell" [class.sidebar-open]="sidebarOpen()">
+  <aside class="sidebar" aria-label="Main navigation">
+    <a class="brand" routerLink="/dashboard">
+      @if (organisation()?.logo_url) {
+        <img [src]="organisation()!.logo_url" alt="" class="brand-logo" />
+      } @else {
+        <span class="brand-mark">{{ organisation()?.name?.charAt(0) ?? 'I' }}</span>
+      }
+      <span class="brand-name text-truncate">{{ organisation()?.name }}</span>
+    </a>
+
+    <nav class="nav-scroll">
+      @for (section of sections(); track section.name) {
+        <div class="nav-section">{{ section.name }}</div>
+        @for (item of section.items; track item.key) {
+          <a class="nav-link" [routerLink]="item.route" routerLinkActive="active">
+            <i class="bi {{ item.icon }}"></i>
+            <span>{{ item.label }}</span>
+          </a>
+        }
+      }
+
+      @if (hasSettings()) {
+        <div class="nav-section">Organisation</div>
+        <a class="nav-link" routerLink="/settings" routerLinkActive="active">
+          <i class="bi bi-gear"></i>
+          <span>Settings</span>
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-footer small">
+      <span class="text-uppercase fw-semibold" style="letter-spacing: 0.08em">Indawo</span>
+    </div>
+  </aside>
+
+  <div class="sidebar-backdrop" (click)="sidebarOpen.set(false)"></div>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="btn btn-link text-body d-lg-none px-2" aria-label="Open menu" (click)="sidebarOpen.set(true)">
+        <i class="bi bi-list fs-4"></i>
+      </button>
+
+      <div class="ms-auto d-flex align-items-center gap-2 position-relative">
+        @if (notificationsEnabled()) { <app-notification-bell /> }
+        <button
+          class="btn btn-link text-body text-decoration-none d-flex align-items-center gap-2 px-1"
+          [attr.aria-expanded]="userMenuOpen()"
+          (click)="userMenuOpen.set(!userMenuOpen())"
+        >
+          <span class="avatar">{{ initials() }}</span>
+          <span class="d-none d-sm-inline text-start lh-sm">
+            <span class="d-block fw-medium">{{ user()?.name }}</span>
+          </span>
+          <i class="bi bi-chevron-down small text-muted-2"></i>
+        </button>
+
+        @if (userMenuOpen()) {
+          <div class="dropdown-menu dropdown-menu-end show shadow-sm user-menu">
+            <div class="px-3 py-2 small">
+              <div class="fw-semibold">{{ user()?.name }}</div>
+              <div class="text-muted-2 text-truncate">{{ user()?.email }}</div>
+            </div>
+            <div class="dropdown-divider"></div>
+            <a class="dropdown-item" routerLink="/account"><i class="bi bi-person me-2"></i>My account</a>
+            @if (hasSettings()) {
+              <a class="dropdown-item" routerLink="/settings"><i class="bi bi-gear me-2"></i>Settings</a>
+            }
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item text-danger" (click)="logout()"><i class="bi bi-box-arrow-right me-2"></i>Sign out</button>
+          </div>
+        }
+      </div>
+    </header>
+
+    @if (trialDaysLeft() !== null) {
+      <div class="alert alert-info rounded-0 border-0 border-bottom mb-0 py-2 small d-flex align-items-center gap-2">
+        <i class="bi bi-hourglass-split"></i>
+        <span>
+          Free trial: <strong>{{ trialDaysLeft() }} day(s) left</strong> (ends {{ organisation()?.trial_ends_at | date: 'mediumDate' }}).
+        </span>
+        <a routerLink="/settings/subscription" class="ms-auto fw-medium">View plans</a>
+      </div>
+    }
+    @if (organisation()?.status === 'past_due') {
+      <div class="alert alert-warning rounded-0 border-0 border-bottom mb-0 py-2 small">
+        <i class="bi bi-exclamation-triangle me-1"></i> Your subscription payment is overdue. Please contact support to avoid suspension.
+      </div>
+    }
+
+    <main class="content">
+      <router-outlet />
+    </main>
+  </div>
+</div>

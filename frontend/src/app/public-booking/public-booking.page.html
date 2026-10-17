@@ -1,0 +1,600 @@
+<main class="public-page" [style.--brand-primary]="primary()" [style.--brand-accent]="secondary()">
+  @if (loading()) {
+    <div class="loading-shell">
+      <div class="loading-mark"></div>
+      <span>Preparing your visit…</span>
+    </div>
+  } @else if (!organisation()) {
+    <div class="unavailable-state">
+      <i class="bi bi-calendar-x"></i>
+      <h1>Booking page unavailable</h1>
+      <p>{{ error() }}</p>
+      <a href="/">Return to Indawo</a>
+    </div>
+  } @else {
+    <header class="site-header">
+      <div class="public-container header-inner">
+        <a class="identity" href="/">
+          @if (organisation()!.logo_url) {
+            <img
+              class="public-logo"
+              [src]="organisation()!.logo_url"
+              [alt]="organisation()!.name + ' logo'"
+            />
+          } @else {
+            <span class="brand-mark"><i class="bi bi-house-heart"></i></span>
+          }
+          <span
+            ><strong>{{ organisation()!.name }}</strong
+            ><small>{{ location() }}</small></span
+          >
+        </a>
+        <nav>
+          <a href="#collection">Explore</a>
+          @if (organisation()!.phone) {
+            <a class="header-phone" [href]="'tel:' + organisation()!.phone"
+              ><i class="bi bi-telephone"></i><span>{{ organisation()!.phone }}</span></a
+            >
+          }
+          <a class="header-cta" href="#booking">Book now</a>
+        </nav>
+      </div>
+    </header>
+
+    <section
+      class="property-hero"
+      [style.background-image]="
+        'linear-gradient(90deg, rgba(10,24,21,.88) 0%, rgba(10,24,21,.62) 52%, rgba(10,24,21,.2) 100%), url(' +
+        (organisation()!.branding['banner_url'] || '/assets/marketplace/indawo-hero.jpg') +
+        ')'
+      "
+    >
+      <div class="public-container hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow"><i class="bi bi-geo-alt"></i>{{ location() }}</span>
+          <h1>{{ organisation()!.name }}</h1>
+          <p class="tagline">
+            {{ organisation()!.branding['tagline'] || 'A memorable place to stay and gather' }}
+          </p>
+          <p class="hero-about">
+            {{
+              organisation()!.branding['about'] ||
+                'Browse live availability and plan your visit online.'
+            }}
+          </p>
+          <div class="hero-actions">
+            @if (stayCount()) {
+              <a class="hero-primary" href="#collection" (click)="setFilter('stays')"
+                >Explore stays <i class="bi bi-arrow-right"></i
+              ></a>
+            }
+            @if (spaceCount()) {
+              <a class="hero-secondary" href="#collection" (click)="setFilter('spaces')"
+                >View spaces</a
+              >
+            }
+          </div>
+        </div>
+        <aside class="hero-card">
+          <span>PLAN YOUR VISIT</span>
+          <h2>Book directly with confidence.</h2>
+          <ul>
+            <li><i class="bi bi-check2"></i>Live availability</li>
+            <li><i class="bi bi-check2"></i>Transparent pricing</li>
+            <li><i class="bi bi-check2"></i>{{ policyLabel(options()?.policy) }}</li>
+          </ul>
+          @if (startingStayPrice(); as price) {
+            <div class="starting-rate">
+              <small>Stays from</small
+              ><strong>{{
+                price | currency: organisation()!.currency : 'symbol-narrow' : '1.0-0'
+              }}</strong
+              ><span>per night</span>
+            </div>
+          }
+        </aside>
+      </div>
+    </section>
+
+    <section class="quick-facts">
+      <div class="public-container facts-inner">
+        <div>
+          <i class="bi bi-moon-stars"></i
+          ><span
+            ><strong>{{ stayCount() }}</strong> stay
+            {{ stayCount() === 1 ? 'type' : 'types' }}</span
+          >
+        </div>
+        <div>
+          <i class="bi bi-buildings"></i
+          ><span
+            ><strong>{{ spaceCount() }}</strong> bookable
+            {{ spaceCount() === 1 ? 'space' : 'spaces' }}</span
+          >
+        </div>
+        <div>
+          <i class="bi bi-shield-check"></i><span><strong>Secure</strong> booking request</span>
+        </div>
+        <div>
+          <i class="bi bi-headset"></i><span><strong>Local</strong> guest support</span>
+        </div>
+      </div>
+    </section>
+
+    <div class="public-container page-content">
+      @if (result()) {
+        <section class="confirmation-card">
+          <span class="success-icon"><i class="bi bi-check-lg"></i></span
+          ><span class="eyebrow">REQUEST RECEIVED</span>
+          <h2>Your visit is on its way.</h2>
+          <p>
+            We have sent your request to {{ organisation()!.name }}. Keep this reference for your
+            records.
+          </p>
+          <div class="reference">{{ result()!.booking_number }}</div>
+          <div class="confirmation-meta">
+            <span>{{ result()!.policy ? policyLabel(result()!.policy) : result()!.status }}</span
+            ><strong>{{ result()!.total | currency: result()!.currency : 'symbol-narrow' }}</strong>
+          </div>
+          @if (result()!.hold_expires_at) {
+            <small>Your selection is held until {{ result()!.hold_expires_at }}.</small>
+          }
+          @if (result()!.portal_url) {
+            <a class="d-block fw-semibold mb-2" [href]="result()!.portal_url">Manage this booking and pay online</a>
+          }
+          <a href="/">Continue exploring Indawo</a>
+        </section>
+      } @else if (!options()!.guest_checkout) {
+        <section class="empty-panel">
+          <i class="bi bi-person-lock"></i>
+          <h2>Online booking is currently unavailable</h2>
+          <p>Please contact {{ organisation()!.name }} directly to plan your visit.</p>
+          @if (organisation()!.phone) {
+            <a [href]="'tel:' + organisation()!.phone">Call {{ organisation()!.phone }}</a>
+          }
+        </section>
+      } @else if (!resources().length) {
+        <section class="empty-panel">
+          <i class="bi bi-calendar-x"></i>
+          <h2>Nothing available online yet</h2>
+          <p>Please contact the property directly for assistance.</p>
+        </section>
+      } @else {
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+          <section id="collection" class="collection-section">
+            <div class="section-intro">
+              <div>
+                <span class="eyebrow">EXPLORE THE PROPERTY</span>
+                <h2>Choose your experience</h2>
+                <p>Stay overnight, host a gathering, or find the right setting for your team.</p>
+              </div>
+              <div class="collection-actions">
+                <div class="filter-tabs" role="group" aria-label="Filter bookable options">
+                  <button
+                    type="button"
+                    [class.active]="listingFilter() === 'all'"
+                    (click)="setFilter('all')"
+                  >
+                    All <span>{{ resources().length }}</span>
+                  </button>
+                  @if (stayCount()) {
+                    <button
+                      type="button"
+                      [class.active]="listingFilter() === 'stays'"
+                      (click)="setFilter('stays')"
+                    >
+                      Stays <span>{{ stayCount() }}</span>
+                    </button>
+                  }
+                  @if (spaceCount()) {
+                    <button
+                      type="button"
+                      [class.active]="listingFilter() === 'spaces'"
+                      (click)="setFilter('spaces')"
+                    >
+                      Spaces <span>{{ spaceCount() }}</span>
+                    </button>
+                  }
+                </div>
+                @if (filteredResources().length > 1) {
+                  <div class="resource-carousel-controls" aria-label="Bookable options carousel">
+                    <button
+                      type="button"
+                      aria-label="Show previous bookable options"
+                      (click)="scrollResources(-1)"
+                    >
+                      <i class="bi bi-arrow-left"></i>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Show next bookable options"
+                      (click)="scrollResources(1)"
+                    >
+                      <i class="bi bi-arrow-right"></i>
+                    </button>
+                  </div>
+                }
+              </div>
+            </div>
+            <div #resourceCarousel class="resource-grid">
+              @for (resource of filteredResources(); track resource.id) {
+                <article class="resource-card" [class.selected]="selected()?.id === resource.id">
+                  <button
+                    type="button"
+                    class="card-hit"
+                    (click)="select(resource)"
+                    [attr.aria-label]="'Select ' + resource.name"
+                  ></button>
+                  <div class="resource-image">
+                    @if (resource.image_urls[0]) {
+                      <img [src]="resource.image_urls[0]" [alt]="resource.name" />
+                    } @else {
+                      <i class="bi {{ resource.type?.icon || 'bi-building' }}"></i>
+                    }
+                    <span class="type-chip">{{
+                      resource.accommodation_inventory ? 'Stay' : resource.type?.name
+                    }}</span>
+                    @if (selected()?.id === resource.id) {
+                      <span class="selected-mark"><i class="bi bi-check-lg"></i></span>
+                    }
+                  </div>
+                  <div class="resource-body">
+                    <div class="resource-heading">
+                      <div>
+                        <small>{{ resource.branch?.name }}</small>
+                        <h3>{{ resource.name }}</h3>
+                      </div>
+                      <div class="resource-price">
+                        <strong>{{
+                          resource.price
+                            | currency
+                              : resource.currency || options()!.currency
+                              : 'symbol-narrow'
+                              : '1.0-0'
+                        }}</strong
+                        ><span>{{ unitLabel(resource) }}</span>
+                      </div>
+                    </div>
+                    @if (resource.description) {
+                      <p>{{ resource.description }}</p>
+                    }
+                    <div class="resource-meta">
+                      @if (resource.capacity) {
+                        <span><i class="bi bi-people"></i>Up to {{ resource.capacity }}</span>
+                      }
+                      @if (resource.accommodation_inventory) {
+                        <span
+                          ><i class="bi bi-door-open"></i>{{ resource.quantity }} available
+                          units</span
+                        >
+                      }
+                      @for (amenity of resource.amenities.slice(0, 2); track amenity.id) {
+                        <span
+                          ><i class="bi {{ amenity.icon || 'bi-check2' }}"></i
+                          >{{ amenity.name }}</span
+                        >
+                      }
+                    </div>
+                    <span class="select-label"
+                      >{{ selected()?.id === resource.id ? 'Selected' : 'Select and check dates' }}
+                      <i class="bi bi-arrow-right"></i
+                    ></span>
+                  </div>
+                </article>
+              }
+            </div>
+          </section>
+
+          <section id="booking" class="booking-section">
+            <div class="section-intro">
+              <div>
+                <span class="eyebrow">DIRECT BOOKING</span>
+                <h2>Plan the details</h2>
+                <p>Check live availability, review your price, then send the request.</p>
+              </div>
+            </div>
+            <div class="booking-layout">
+              @if (selected(); as resource) {
+                <aside class="selection-card">
+                  <div class="selection-image">
+                    @if (resource.image_urls[0]) {
+                      <img [src]="resource.image_urls[0]" [alt]="resource.name" />
+                    } @else {
+                      <i class="bi {{ resource.type?.icon || 'bi-building' }}"></i>
+                    }
+                  </div>
+                  <div class="selection-body">
+                    <span>Your selection</span>
+                    <h3>{{ resource.name }}</h3>
+                    <p>{{ resource.description }}</p>
+                    <div class="selection-price">
+                      <strong>{{
+                        resource.price
+                          | currency
+                            : resource.currency || options()!.currency
+                            : 'symbol-narrow'
+                            : '1.0-0'
+                      }}</strong
+                      ><small>{{ unitLabel(resource) }}</small>
+                    </div>
+                    <div class="selection-meta">
+                      <span><i class="bi bi-geo-alt"></i>{{ resource.branch?.name }}</span>
+                      @if (resource.capacity) {
+                        <span
+                          ><i class="bi bi-people"></i>Up to {{ resource.capacity }} guests</span
+                        >
+                      }
+                    </div>
+                    <a href="#collection">Change selection</a>
+                  </div>
+                </aside>
+              }
+              <div class="booking-stack">
+                <article class="form-card">
+                  <div class="step-heading">
+                    <span>01</span>
+                    <div>
+                      <h3>
+                        {{
+                          selected()?.accommodation_inventory
+                            ? 'Choose your stay dates'
+                            : 'Choose a date and time'
+                        }}
+                      </h3>
+                      <p>{{ policyLabel(options()?.policy) }}</p>
+                    </div>
+                  </div>
+                  <div class="booking-fields">
+                    <label
+                      ><span>{{
+                        selected()?.booking_mode === 'nightly' ? 'Check-in' : 'Start'
+                      }}</span
+                      ><input
+                        class="form-control"
+                        [type]="isDateOnly() ? 'date' : 'datetime-local'"
+                        formControlName="start" /></label
+                    ><label
+                      ><span>{{
+                        selected()?.booking_mode === 'nightly' ? 'Check-out' : 'End'
+                      }}</span
+                      ><input
+                        class="form-control"
+                        [type]="isDateOnly() ? 'date' : 'datetime-local'"
+                        formControlName="end" /></label
+                    ><label
+                      ><span>{{ selected()?.accommodation_inventory ? 'Rooms' : 'Quantity' }}</span
+                      ><input
+                        class="form-control"
+                        type="number"
+                        min="1"
+                        [max]="selected()?.quantity || 1"
+                        formControlName="quantity"
+                    /></label>
+                    @if (selected()?.accommodation_inventory) {
+                      <label
+                        ><span>Adults</span
+                        ><input
+                          class="form-control"
+                          type="number"
+                          min="1"
+                          formControlName="attendee_count" /></label
+                      ><label
+                        ><span>Children</span
+                        ><input
+                          class="form-control"
+                          type="number"
+                          min="0"
+                          formControlName="children"
+                      /></label>
+                    }
+                  </div>
+                  <button
+                    class="availability-button"
+                    type="button"
+                    [disabled]="busy()"
+                    (click)="check()"
+                  >
+                    @if (busy()) {
+                      <span class="spinner-border spinner-border-sm"></span>
+                    } @else {
+                      <i class="bi bi-calendar2-check"></i>
+                    }
+                    Check availability
+                  </button>
+                  @if (error()) {
+                    <div class="booking-error">
+                      <i class="bi bi-exclamation-circle"></i>{{ error() }}
+                    </div>
+                  }
+                </article>
+
+                @if (quote(); as venueQuote) {
+                  <article class="price-card">
+                    <div>
+                      <span class="available-label"
+                        ><i class="bi bi-check-circle-fill"></i>Available</span
+                      >
+                      <h3>Your booking estimate</h3>
+                      <p>
+                        {{ venueQuote.window.units }} {{ venueQuote.unit
+                        }}{{ venueQuote.window.units === 1 ? '' : 's' }}
+                      </p>
+                    </div>
+                    <strong>{{
+                      venueQuote.total
+                        | currency: venueQuote.currency || options()!.currency : 'symbol-narrow'
+                    }}</strong>
+                  </article>
+                }
+                @if (stayQuote(); as stay) {
+                  <article class="stay-result">
+                    <div class="stay-result-head">
+                      <div>
+                        <span class="available-label"
+                          ><i class="bi bi-check-circle-fill"></i>Available for your dates</span
+                        >
+                        <h3>{{ stay.nights }}-night stay</h3>
+                      </div>
+                      <div>
+                        <strong>{{ stay.total | currency: stay.currency : 'symbol-narrow' }}</strong
+                        ><small
+                          >Total for {{ stay.quantity }}
+                          {{ stay.quantity === 1 ? 'room' : 'rooms' }}</small
+                        >
+                      </div>
+                    </div>
+                    @if (stayOptions().length > 1) {
+                      <div class="rate-options">
+                        <span>Choose a rate plan</span>
+                        <div>
+                          @for (option of stayOptions(); track option.rate_plan.id) {
+                            <button
+                              type="button"
+                              [class.active]="stayChoice()?.rate_plan?.id === option.rate_plan.id"
+                              (click)="chooseRatePlan(option.rate_plan.id)"
+                            >
+                              <strong>{{ option.rate_plan.name }}</strong
+                              ><small>{{
+                                option.quote.total
+                                  | currency: option.quote.currency : 'symbol-narrow'
+                              }}</small>
+                            </button>
+                          }
+                        </div>
+                      </div>
+                    }
+                    <div class="nightly-lines">
+                      @for (night of stay.nightly_breakdown; track night.date) {
+                        <span
+                          ><small>{{ night.date }}</small
+                          ><strong>{{
+                            night.amount | currency: stay.currency : 'symbol-narrow'
+                          }}</strong></span
+                        >
+                      }
+                    </div>
+                    @if (stayExtras().length) {
+                      <div class="extras">
+                        <span>Make your stay easier</span>
+                        <div>
+                          @for (extra of stayExtras(); track extra.id) {
+                            <label [class.selected]="selectedExtraIds().includes(extra.id)"
+                              ><input
+                                type="checkbox"
+                                [checked]="selectedExtraIds().includes(extra.id)"
+                                (change)="toggleExtra(extra.id, $any($event.target).checked)"
+                              /><span
+                                ><strong>{{ extra.name }}</strong
+                                ><small>{{
+                                  extra.description || extra.pricing_type.replaceAll('_', ' ')
+                                }}</small></span
+                              ><b
+                                >+ {{ extra.price | currency: stay.currency : 'symbol-narrow' }}</b
+                              ></label
+                            >
+                          }
+                        </div>
+                      </div>
+                    }
+                  </article>
+                }
+
+                <article class="form-card guest-card">
+                  <div class="step-heading">
+                    <span>02</span>
+                    <div>
+                      <h3>Tell us who is coming</h3>
+                      <p>We’ll only use these details to manage your request.</p>
+                    </div>
+                  </div>
+                  <div class="guest-fields">
+                    <label
+                      ><span>Full name</span
+                      ><input
+                        class="form-control"
+                        formControlName="name"
+                        placeholder="Your full name" /><app-field-error
+                        [control]="form.controls.name"
+                        label="Name" /></label
+                    ><label
+                      ><span>Email address</span
+                      ><input
+                        class="form-control"
+                        type="email"
+                        formControlName="email"
+                        placeholder="you@example.com" /><app-field-error
+                        [control]="form.controls.email"
+                        label="Email" /></label
+                    ><label
+                      ><span>Phone number</span
+                      ><input
+                        class="form-control"
+                        type="tel"
+                        formControlName="phone"
+                        placeholder="+266" /><app-field-error
+                        [control]="form.controls.phone"
+                        label="Phone"
+                    /></label>
+                    @if (!selected()?.accommodation_inventory) {
+                      <label
+                        ><span>Guests</span
+                        ><input
+                          class="form-control"
+                          type="number"
+                          min="1"
+                          formControlName="attendee_count"
+                      /></label>
+                    }
+                    <label class="full"
+                      ><span
+                        >{{
+                          selected()?.accommodation_inventory
+                            ? 'Booking name'
+                            : 'Occasion or booking name'
+                        }}
+                        <em>optional</em></span
+                      ><input class="form-control" formControlName="title" maxlength="191" /></label
+                    ><label class="full"
+                      ><span>Special requests <em>optional</em></span
+                      ><textarea
+                        class="form-control"
+                        rows="3"
+                        formControlName="notes"
+                        maxlength="2000"
+                        placeholder="Arrival time, accessibility needs, setup requests…"
+                      ></textarea>
+                    </label>
+                  </div>
+                  <div class="submit-row">
+                    <p>
+                      <i class="bi bi-shield-lock"></i>Submitting does not charge you. Your host
+                      will follow up to confirm.
+                    </p>
+                    <button class="submit-button" type="submit" [disabled]="busy() || !hasQuote()">
+                      @if (busy()) {
+                        <span class="spinner-border spinner-border-sm"></span>
+                      }
+                      Send booking request <i class="bi bi-arrow-right"></i>
+                    </button>
+                  </div>
+                </article>
+              </div>
+            </div>
+          </section>
+        </form>
+      }
+    </div>
+    <footer class="public-footer">
+      <div class="public-container footer-inner">
+        <div>
+          <strong>{{ organisation()!.name }}</strong
+          ><span>{{ organisation()!.branding['tagline'] }}</span>
+        </div>
+        <div>
+          <span>{{ location() }}</span
+          ><span>Secure booking powered by <b>Indawo</b></span>
+        </div>
+      </div>
+    </footer>
+  }
+</main>

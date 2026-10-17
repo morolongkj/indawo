@@ -1,0 +1,128 @@
+<header class="portal-header">
+  <div class="wrap d-flex justify-content-between align-items-center">
+    <div><a [routerLink]="['/', slug]" class="text-decoration-none fw-semibold text-white">{{ profile()?.organisation?.name ?? 'Customer portal' }}</a><div class="small" style="color: #9fb0c4">Customer portal</div></div>
+    @if (state() === 'ready') { <button class="btn btn-sm btn-link text-decoration-none" (click)="signOut()"><i class="bi bi-box-arrow-right me-1"></i>Sign out</button> }
+  </div>
+</header>
+
+<main class="wrap py-4">
+  @switch (state()) {
+    @case ('loading') { <div class="py-5 text-center"><span class="spinner-border text-primary"></span></div> }
+    @case ('signin') {
+      <form class="card signin" (ngSubmit)="requestLink()">
+        <div class="card-body p-4">
+          <h1 class="h4">View your bookings</h1>
+          <p class="text-muted-2 small">Enter the email address you booked with. We'll send you a secure, single-use link — no password needed.</p>
+          <label class="form-label" for="pe">Email</label><input id="pe" type="email" class="form-control form-control-lg" name="email" [(ngModel)]="email" required autocomplete="email" />
+          <button class="btn btn-primary btn-lg w-100 mt-3" [disabled]="busy() || !email">Email me a link</button>
+        </div>
+      </form>
+    }
+    @case ('sent') {
+      <div class="card signin"><div class="card-body p-4 text-center"><i class="bi bi-envelope-check fs-1 text-success"></i><h1 class="h5 mt-2">Check your inbox</h1><p class="text-muted-2 small">If we have {{ email }} on file, a secure link is on its way. It expires in 30 minutes.</p><button class="btn btn-link" (click)="state.set('signin')">Use a different email</button></div></div>
+    }
+    @case ('ready') {
+      @if (profile(); as p) {
+        <h1 class="h4 mb-1">Hello, {{ p.customer.display_name }}</h1>
+        @if (scoped()) { <p class="small text-muted-2">You're viewing one booking from a secure link. <button class="btn btn-link btn-sm p-0 align-baseline" (click)="signOut()">Sign in with your email</button> to see everything.</p> }
+        <nav class="in-tabs mt-3">@for (s of sections(); track s) { <button [class.active]="section() === s" (click)="open(s)"><i class="bi" [class]="labels[s].icon"></i>{{ labels[s].label }}</button> }</nav>
+
+        @if (detail(); as d) {
+          <button class="btn btn-sm btn-link px-0 mb-2" (click)="detail.set(null)"><i class="bi bi-arrow-left me-1"></i>Back</button>
+          <div class="card"><div class="card-body">
+            @switch (section()) {
+              @case ('bookings') {
+                <div class="d-flex justify-content-between flex-wrap gap-2"><div><h2 class="h5 mb-0">{{ d['title'] }}</h2><small class="text-muted-2">{{ d['booking_number'] }}</small></div><app-status-badge [status]="d['status']" /></div>
+                <p class="small mt-2">{{ d['starts_at'] | date: 'EEE d MMM y, HH:mm' }} – {{ d['ends_at'] | date: 'EEE d MMM y, HH:mm' }}</p>
+                <ul class="list-group mb-3">@for (i of d['items']; track $index) { <li class="list-group-item d-flex justify-content-between"><span>{{ i.description }} @if (i.quantity > 1) { × {{ i.quantity }} }<small class="d-block text-muted-2">{{ i.check_in_date ?? (i.start_datetime | date: 'd MMM HH:mm') }} → {{ i.check_out_date ?? (i.end_datetime | date: 'd MMM HH:mm') }}</small></span><span>{{ i.total | number: '1.2-2' }}</span></li> }</ul>
+                <div class="d-flex justify-content-between fw-semibold"><span>Total</span><span>{{ d['currency'] }} {{ d['total'] | number: '1.2-2' }}</span></div>
+                @if (bookingInvoices(d['id']).length) {
+                  <div class="in-section-title">Invoices</div>
+                  @for (inv of bookingInvoices(d['id']); track inv['id']) { <button class="row-card mb-2" (click)="showInvoice(inv['id'])"><span><strong>{{ inv['invoice_number'] }}</strong><small class="d-block text-muted-2">Balance {{ inv['balance_due'] | number: '1.2-2' }}</small></span><app-status-badge [status]="inv['status']" /></button> }
+                }
+                @if (d['can_cancel']) { <button class="btn btn-outline-danger mt-3" [disabled]="busy()" (click)="cancelBooking()">Cancel booking</button> }
+              }
+              @case ('stays') {
+                <div class="d-flex justify-content-between"><h2 class="h5">{{ d['check_in_date'] | date: 'EEE d MMM' }} → {{ d['check_out_date'] | date: 'EEE d MMM y' }}</h2><app-status-badge [status]="d['status']" /></div>
+                <p class="small text-muted-2">{{ d['number_of_nights'] }} night(s) · {{ d['adults'] }} adult(s)@if (d['children']) { · {{ d['children'] }} child(ren) } · {{ d['booking']?.booking_number }}</p>
+                <ul class="list-group">@for (r of d['rooms']; track $index) { <li class="list-group-item d-flex justify-content-between"><span>{{ r.quantity }} × {{ r.room_type }}</span><span>{{ r.room_total | number: '1.2-2' }}</span></li> }
+                  @for (x of d['extras']; track $index) { <li class="list-group-item d-flex justify-content-between"><span>{{ x.name }}</span><span>{{ x.total | number: '1.2-2' }}</span></li> }</ul>
+              }
+              @case ('quotations') {
+                <div class="d-flex justify-content-between flex-wrap gap-2"><div><h2 class="h5 mb-0">{{ d['title'] }}</h2><small class="text-muted-2">{{ d['quotation_number'] }} · version {{ d['current_version'] }} · valid until {{ d['valid_until'] }}</small></div><app-status-badge [status]="d['status']" /></div>
+                <div class="table-responsive mt-3"><table class="table"><thead><tr><th>Item</th><th class="text-end">Qty</th><th class="text-end">Amount</th></tr></thead><tbody>@for (l of d['items']; track $index) { <tr><td>{{ l.description }}@if (l.detail) { <small class="d-block text-muted-2">{{ l.detail }}</small> }</td><td class="text-end">{{ l.quantity }}</td><td class="text-end">{{ l.total | number: '1.2-2' }}</td></tr> }</tbody></table></div>
+                <div class="in-totals"><div><span>Tax</span><span>{{ d['tax_total'] | number: '1.2-2' }}</span></div><div class="grand"><span>Total</span><span>{{ d['currency'] }} {{ d['total'] | number: '1.2-2' }}</span></div></div>
+                @if (d['terms']) { <p class="small text-muted-2 mt-3" style="white-space: pre-line">{{ d['terms'] }}</p> }
+                <div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-outline-secondary btn-icon" (click)="pdf('quotation', d)"><i class="bi bi-file-pdf"></i>Download PDF</button>
+                  @if (d['can_respond']) { <button class="btn btn-outline-danger" [disabled]="busy()" (click)="respond(false)">Decline</button><button class="btn btn-success btn-lg" [disabled]="busy()" (click)="respond(true)">Accept quotation</button> }
+                  @if (d['invoice_id']) { <button class="btn btn-primary" (click)="showInvoice(d['invoice_id'])">View invoice</button> }</div>
+              }
+              @case ('invoices') {
+                <div class="d-flex justify-content-between flex-wrap gap-2"><div><h2 class="h5 mb-0">Invoice {{ d['invoice_number'] }}</h2><small class="text-muted-2">Due {{ d['due_date'] }}</small></div><app-status-badge [status]="d['status']" /></div>
+                <div class="table-responsive mt-3"><table class="table"><tbody>@for (l of d['items']; track $index) { <tr><td>{{ l.description }}@if (l.detail) { <small class="d-block text-muted-2">{{ l.detail }}</small> }</td><td class="text-end">{{ l.total | number: '1.2-2' }}</td></tr> }</tbody></table></div>
+                <div class="in-totals"><div><span>Total</span><span>{{ d['total'] | number: '1.2-2' }}</span></div><div><span>Paid</span><span>{{ d['amount_paid'] - d['amount_refunded'] | number: '1.2-2' }}</span></div>
+                  @if (d['deposit_amount'] > 0 && !d['deposit_paid']) { <div><span>Deposit due now</span><span>{{ d['deposit_outstanding'] | number: '1.2-2' }}</span></div> }
+                  <div class="grand"><span>Balance</span><span>{{ d['currency'] }} {{ d['balance_due'] | number: '1.2-2' }}</span></div></div>
+                <button class="btn btn-outline-secondary btn-icon mt-3" (click)="pdf('invoice', d)"><i class="bi bi-file-pdf"></i>Download invoice</button>
+                @if (methods().length && ['issued', 'partially_paid', 'overdue'].includes(d['status'])) {
+                  <div class="in-section-title">Pay</div>
+                  @if (instructions(); as ins) {
+                    <div class="alert alert-info">
+                      <p class="mb-2">{{ ins['next_step'] ?? 'Follow the instructions below.' }}</p>
+                      @if (ins['bank_details']) { <dl class="row bank small mb-2"><dt class="col-5">Bank</dt><dd class="col-7">{{ ins['bank_details'].bank_name }}</dd><dt class="col-5">Account name</dt><dd class="col-7">{{ ins['bank_details'].account_name }}</dd><dt class="col-5">Account number</dt><dd class="col-7">{{ ins['bank_details'].account_number }}</dd><dt class="col-5">Branch code</dt><dd class="col-7">{{ ins['bank_details'].branch_code }}</dd></dl> }
+                      <p class="mb-0"><strong>Reference: {{ ins['reference'] }}</strong> · Amount: {{ pendingPayment()?.['amount'] | number: '1.2-2' }}</p>
+                    </div>
+                    <label class="form-label" for="proof">Upload proof of payment</label>
+                    <input id="proof" type="file" class="form-control" accept=".pdf,.png,.jpg,.jpeg,.webp" (change)="proof = $any($event.target).files?.[0] ?? null" />
+                    <button class="btn btn-primary mt-2" [disabled]="busy() || !proof" (click)="uploadProof()">Submit proof</button>
+                  } @else {
+                    <div class="d-flex flex-wrap gap-2 align-items-end"><select class="form-select" style="max-width: 260px" [(ngModel)]="payMethod" aria-label="Payment method">@for (m of methods(); track m.key) { <option [value]="m.key">{{ m.label }}</option> }</select>
+                      <button class="btn btn-success" [disabled]="busy()" (click)="pay()">Pay {{ (d['deposit_outstanding'] > 0 ? d['deposit_outstanding'] : d['balance_due']) | number: '1.2-2' }}</button></div>
+                  }
+                }
+              }
+              @case ('tickets') {
+                <div class="text-center">
+                  <h2 class="h5 mb-0">{{ d['event']?.name }}</h2><p class="small text-muted-2">{{ d['event']?.starts_at | date: 'EEE d MMM y, HH:mm' }}@if (d['event']?.venue_name) { · {{ d['event']?.venue_name }} }</p>
+                  @if (d['qr_image']) { <img class="qr" [src]="d['qr_image']" alt="Ticket QR code" /> } @else { <p class="text-muted-2">Your QR code appears once payment is confirmed.</p> }
+                  <div class="fw-semibold mt-2">{{ d['attendee_name'] }}</div><div class="small text-muted-2">{{ d['ticket_type']?.name }} · {{ d['ticket_number'] }}</div>
+                  <div class="mt-2"><app-status-badge [status]="d['status']" /></div>
+                  @if (d['qr_image']) { <button class="btn btn-outline-secondary btn-icon mt-3" (click)="pdf('ticket', d)"><i class="bi bi-file-pdf"></i>Download ticket</button> }
+                </div>
+              }
+            }
+          </div></div>
+        } @else {
+          @if (section() === 'profile') {
+            <div class="card"><div class="card-body">
+              <dl class="row small"><dt class="col-4 text-muted-2 fw-normal">Customer number</dt><dd class="col-8">{{ p.customer.customer_number }}</dd><dt class="col-4 text-muted-2 fw-normal">Email</dt><dd class="col-8">{{ p.customer.email }}</dd></dl>
+              @if (!scoped()) {
+                <div class="row g-2"><div class="col-md-6"><label class="form-label" for="pn">Name</label><input id="pn" class="form-control" [(ngModel)]="profileForm.name" /></div><div class="col-md-6"><label class="form-label" for="pp">Phone</label><input id="pp" class="form-control" [(ngModel)]="profileForm.phone" /></div></div>
+                <button class="btn btn-primary mt-3" [disabled]="busy()" (click)="saveProfile()">Save</button>
+              }
+              <p class="small text-muted-2 mt-3 mb-0">Questions? Contact {{ p.organisation.name }}@if (p.organisation.email) { at {{ p.organisation.email }} }@if (p.organisation.phone) { · {{ p.organisation.phone }} }.</p>
+            </div></div>
+          } @else if (loading()) {
+            <div class="py-5 text-center"><span class="spinner-border text-primary"></span></div>
+          } @else {
+            <div class="d-grid gap-2">
+              @for (r of rows(); track $index) {
+                @switch (section()) {
+                  @case ('bookings') { <button class="row-card" (click)="show(r)"><span><strong>{{ r['title'] }}</strong><small class="d-block text-muted-2">{{ r['booking_number'] }} · {{ r['starts_at'] | date: 'd MMM y' }}</small></span><app-status-badge [status]="r['status']" /></button> }
+                  @case ('stays') { <button class="row-card" (click)="show(r)"><span><strong>{{ r['check_in_date'] | date: 'd MMM' }} → {{ r['check_out_date'] | date: 'd MMM y' }}</strong><small class="d-block text-muted-2">{{ r['number_of_nights'] }} night(s) · {{ r['booking']?.booking_number }}</small></span><app-status-badge [status]="r['status']" /></button> }
+                  @case ('events') { <div class="row-card"><span><strong>{{ r['name'] }}</strong><small class="d-block text-muted-2">{{ r['starts_at'] | date: 'EEE d MMM y' }} · {{ r['role'] }}</small></span><app-status-badge [status]="r['status']" /></div> }
+                  @case ('tickets') { <button class="row-card" (click)="show(r)"><span><strong>{{ r['event']?.name }}</strong><small class="d-block text-muted-2">{{ r['ticket_type'] }} · {{ r['attendee_name'] }} · {{ r['ticket_number'] }}</small></span><app-status-badge [status]="r['status']" /></button> }
+                  @case ('quotations') { <button class="row-card" (click)="show(r)"><span><strong>{{ r['title'] }}</strong><small class="d-block text-muted-2">{{ r['quotation_number'] }} · {{ r['currency'] }} {{ r['total'] | number: '1.2-2' }}</small></span><app-status-badge [status]="r['status']" /></button> }
+                  @case ('invoices') { <button class="row-card" (click)="show(r)"><span><strong>{{ r['invoice_number'] }}</strong><small class="d-block text-muted-2">Balance {{ r['currency'] }} {{ r['balance_due'] | number: '1.2-2' }} · due {{ r['due_date'] }}</small></span><app-status-badge [status]="r['status']" /></button> }
+                  @case ('payments') { <div class="row-card"><span><strong>{{ r['currency'] }} {{ r['amount'] | number: '1.2-2' }}</strong><small class="d-block text-muted-2">{{ r['payment_number'] }} · {{ r['provider_label'] }}@if (r['rejection_reason']) { · {{ r['rejection_reason'] }} }</small></span>
+                    <span class="d-flex gap-2 align-items-center"><app-status-badge [status]="r['status']" />@if (r['receipt']) { <button class="btn btn-sm btn-outline-secondary" (click)="pdf('receipt', r)" aria-label="Download receipt"><i class="bi bi-file-pdf"></i></button> }</span></div> }
+                  @case ('documents') { <div class="row-card"><span><strong>{{ r['title'] }}</strong><small class="d-block text-muted-2">{{ r['category']?.replace('_', ' ') }}</small></span><button class="btn btn-sm btn-outline-secondary" (click)="pdf('document', r)" aria-label="Download"><i class="bi bi-download"></i></button></div> }
+                }
+              } @empty { <div class="card card-body text-center text-muted-2">Nothing here yet.</div> }
+            </div>
+          }
+        }
+      }
+    }
+  }
+</main>

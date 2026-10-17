@@ -1,0 +1,61 @@
+<app-page-header title="Bookings" subtitle="Create and manage multi-resource reservations.">
+  @if (canCreate) { <button class="btn btn-primary btn-icon" (click)="openCreate()"><i class="bi bi-plus-lg"></i>New booking</button> }
+</app-page-header>
+
+<div class="card border-0">
+  <div class="card-header border-bottom d-flex flex-wrap gap-2">
+    <div class="input-group input-group-sm" style="max-width: 320px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span><input class="form-control" type="search" placeholder="Search number or title" (input)="onSearch($any($event.target).value)" /></div>
+    <select #status class="form-select form-select-sm" style="max-width: 180px" (change)="filter(status.value)"><option value="">All statuses</option><option value="draft">Draft</option><option value="pending">Pending</option><option value="confirmed">Confirmed</option><option value="checked_in">Checked in</option><option value="in_progress">In progress</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="no_show">No show</option></select>
+  </div>
+  @if (loading()) { <app-table-skeleton [rows]="6" [cols]="6" /> }
+  @else if (!bookings().length) { <app-empty-state icon="bi-calendar-check" title="No bookings found" description="Create a booking and add one or more resources." /> }
+  @else { <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Booking</th><th>Customer</th><th>Dates</th><th>Items</th><th>Total</th><th>Status</th></tr></thead><tbody>
+    @for (booking of bookings(); track booking.id) { <tr (click)="open(booking)"><td><strong class="d-block">{{ booking.title }}</strong><small class="text-muted-2">{{ booking.booking_number }}</small></td><td>{{ booking.customer?.display_name || '—' }}</td><td><span class="text-nowrap">{{ booking.starts_at.slice(0, 16) }}</span><small class="d-block text-muted-2">to {{ booking.ends_at.slice(0, 16) }}</small></td><td>{{ booking.item_count }}</td><td>{{ booking.currency }} {{ booking.total | number:'1.2-2' }}</td><td><app-status-badge [status]="booking.status" /></td></tr> }
+  </tbody></table></div> }
+  <app-pagination [pagination]="pagination()" (pageChange)="goToPage($event)" />
+</div>
+
+<app-drawer [open]="drawerOpen()" [title]="editing() ? editing()!.booking_number + ' · ' + editing()!.title : 'New booking'" width="820px" (closed)="drawerOpen.set(false)">
+  @if (detailLoading()) { <div class="p-5 text-center"><span class="spinner-border spinner-border-sm me-2"></span>Loading booking…</div> }
+  @else {
+    @if (editing(); as booking) { <div class="d-flex flex-wrap align-items-center gap-2 mb-4"><app-status-badge [status]="booking.status" /><span class="small text-muted-2">{{ booking.item_count }} item(s) · {{ booking.currency }} {{ booking.total | number:'1.2-2' }}</span>@if (booking.hold_expires_at) { <span class="badge badge-soft bg-warning">Hold until {{ booking.hold_expires_at.slice(0, 16) }}</span> }</div> }
+    <form [formGroup]="form" id="booking-form" (ngSubmit)="save()" novalidate>
+      <div class="small-caps mb-2">Booking details</div><div class="row g-3 mb-4">
+        <div class="col-sm-8"><label class="form-label">Title</label><input class="form-control" formControlName="title" placeholder="e.g. Leadership Conference 2026" /><app-field-error [control]="form.controls.title" label="Title" /></div>
+        <div class="col-sm-4"><label class="form-label">Source</label><select class="form-select" formControlName="source"><option value="internal">Internal</option><option value="walk_in">Walk-in</option><option value="phone">Phone</option><option value="public_booking_page">Public booking</option><option value="marketplace">Marketplace</option><option value="api">API</option></select></div>
+        <div class="col-sm-6"><label class="form-label">Customer</label><select class="form-select" formControlName="customer_id"><option value="" disabled>Select customer</option>@for (customer of customers(); track customer.id) { <option [value]="customer.id">{{ customer.display_name }} · {{ customer.customer_number }}</option> }</select><app-field-error [control]="form.controls.customer_id" label="Customer" /></div>
+        <div class="col-sm-4"><label class="form-label">Coordinating branch</label><select class="form-select" formControlName="branch_id">@for (branch of branches(); track branch.id) { <option [value]="branch.id">{{ branch.name }}</option> }</select></div>
+        <div class="col-sm-2"><label class="form-label">Attendees</label><input type="number" min="1" class="form-control" formControlName="attendee_count" /></div>
+        <div class="col-12"><label class="form-label">Customer notes</label><textarea class="form-control" rows="2" formControlName="notes"></textarea></div>
+        <div class="col-12"><label class="form-label">Internal notes</label><textarea class="form-control" rows="2" formControlName="internal_notes"></textarea></div>
+      </div>
+    </form>
+
+    <div class="small-caps mb-2">Resources</div>
+    @if (!items().length) { <div class="border rounded p-3 text-center text-muted-2 mb-3">No resources added yet.</div> }
+    @else { <div class="list-group mb-3">@for (item of items(); track $index; let index = $index) { <div class="list-group-item d-flex gap-3 align-items-start"><i class="bi bi-box-seam text-primary mt-1"></i><div class="flex-grow-1"><strong>{{ item.description || resourceName(item.resource_id) }}</strong><small class="d-block text-muted-2">{{ item.start.replace('T', ' ') }} → {{ item.end.replace('T', ' ') }} · Qty {{ item.quantity }}</small></div>@if (editable()) { <button class="btn btn-sm btn-light text-danger" type="button" (click)="removeItem(index)" aria-label="Remove item"><i class="bi bi-x-lg"></i></button> }</div> }</div> }
+
+    @if (editable()) {
+      <form class="border rounded bg-light p-3" [formGroup]="itemForm" (ngSubmit)="addItem()"><div class="row g-2 align-items-end">
+        <div class="col-md-5"><label class="form-label">Resource</label><select class="form-select form-select-sm" formControlName="resource_id"><option value="" disabled>Select resource</option>@for (resource of resources(); track resource.id) { <option [value]="resource.id">{{ resource.name }} · {{ resource.branch?.name }}</option> }</select></div>
+        <div class="col-md-3"><label class="form-label">{{ inputType() === 'date' ? 'Check-in' : 'Start' }}</label><input class="form-control form-control-sm" [type]="inputType()" formControlName="start" /></div>
+        <div class="col-md-3"><label class="form-label">{{ inputType() === 'date' ? 'Check-out' : 'End' }}</label><input class="form-control form-control-sm" [type]="inputType()" formControlName="end" /><app-field-error [control]="itemForm.controls.end" label="End" /></div>
+        <div class="col-md-1"><label class="form-label">Qty</label><input type="number" min="1" class="form-control form-control-sm" formControlName="quantity" /></div>
+        <div class="col-md-9"><label class="form-label">Description <span class="text-muted-2">(optional)</span></label><input class="form-control form-control-sm" formControlName="description" /></div><div class="col-md-3 d-grid"><button class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg me-1"></i>Add item</button></div>
+      </div></form>
+    }
+  }
+
+  <div drawer-footer class="d-flex flex-wrap gap-2 w-100 align-items-center">
+    @if (editing(); as booking) {
+      @if (canCancel && !['cancelled', 'completed', 'no_show'].includes(booking.status)) { <button class="btn btn-outline-danger me-auto" type="button" [disabled]="busy()" (click)="cancelBooking()">Cancel booking</button> }
+      @if (booking.status === 'draft' && canUpdate) { <button class="btn btn-success" type="button" [disabled]="busy()" (click)="submit()">Submit booking</button> }
+      @if (['pending', 'quotation_sent', 'awaiting_payment'].includes(booking.status) && canApprove) { <button class="btn btn-success" type="button" [disabled]="busy()" (click)="confirmBooking()">Confirm</button> }
+      @if (booking.status === 'confirmed' && canCheckin) { <button class="btn btn-outline-primary" type="button" [disabled]="busy()" (click)="transition('check-in')">Check in</button><button class="btn btn-outline-secondary" type="button" [disabled]="busy()" (click)="transition('no-show')">No show</button> }
+      @if (['confirmed', 'checked_in'].includes(booking.status) && canCheckin) { <button class="btn btn-outline-primary" type="button" [disabled]="busy()" (click)="transition('start')">Start</button> }
+      @if (['checked_in', 'in_progress'].includes(booking.status) && canCheckin) { <button class="btn btn-outline-primary" type="button" [disabled]="busy()" (click)="transition('complete')">Complete</button> }
+    }
+    <button class="btn btn-light" type="button" [class.ms-auto]="!editing() || !canCancel" (click)="drawerOpen.set(false)">Close</button>
+    @if (editable() && (canUpdate || (!editing() && canCreate))) { <button class="btn btn-primary" type="submit" form="booking-form" [disabled]="saving()">@if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }Save draft</button> }
+  </div>
+</app-drawer>

@@ -1,0 +1,201 @@
+<form [formGroup]="form" [id]="formId()" (ngSubmit)="submit()" novalidate>
+  <div class="small-caps mb-2">Basics</div>
+  <div class="row g-3 mb-4">
+    <div class="col-sm-8">
+      <label class="form-label" for="rf-name">Name</label>
+      <input id="rf-name" class="form-control" formControlName="name" placeholder="e.g. Grand Conference Hall" />
+      <app-field-error [control]="form.controls.name" label="Name" />
+    </div>
+    <div class="col-sm-4">
+      <label class="form-label" for="rf-code">Code</label>
+      <input id="rf-code" class="form-control text-uppercase" formControlName="code" placeholder="GCH" />
+      <app-field-error [control]="form.controls.code" label="Code" />
+    </div>
+    <div class="col-sm-6">
+      <label class="form-label" for="rf-type">Type</label>
+      <select id="rf-type" class="form-select" formControlName="resource_type_id">
+        <option value="" disabled>Choose a type</option>
+        @for (t of types(); track t.id) {
+          @if (t.is_active || t.id === resource()?.resource_type_id) { <option [value]="t.id">{{ t.name }}</option> }
+        }
+      </select>
+      <app-field-error [control]="form.controls.resource_type_id" label="Type" />
+    </div>
+    <div class="col-sm-6">
+      <label class="form-label" for="rf-branch">Branch</label>
+      <select id="rf-branch" class="form-select" formControlName="branch_id">
+        @for (b of branches(); track b.id) { <option [value]="b.id">{{ b.name }}</option> }
+      </select>
+      <app-field-error [control]="form.controls.branch_id" label="Branch" />
+    </div>
+    <div class="col-12">
+      <label class="form-label" for="rf-desc">Description</label>
+      <textarea id="rf-desc" class="form-control" rows="3" formControlName="description"></textarea>
+    </div>
+    <div class="col-sm-6">
+      <label class="form-label" for="rf-status">Status</label>
+      <select id="rf-status" class="form-select" formControlName="status">
+        <option value="active">Active</option>
+        <option value="maintenance">Under maintenance</option>
+        <option value="inactive">Inactive</option>
+      </select>
+    </div>
+    <div class="col-sm-6">
+      <label class="form-label" for="rf-cap">Capacity (people)</label>
+      <input id="rf-cap" type="number" min="0" class="form-control" formControlName="capacity" />
+    </div>
+  </div>
+
+  <div class="small-caps mb-2">Booking rules</div>
+  <div class="row g-3 mb-4">
+    <div class="col-12">
+      <div class="row g-2">
+        @for (m of modes; track m.value) {
+          <div class="col-6 col-md-4">
+            <label class="mode-option h-100" [class.active]="mode() === m.value">
+              <input type="radio" class="visually-hidden" formControlName="booking_mode" [value]="m.value" />
+              <span class="fw-medium d-block">{{ m.label }}</span>
+              <span class="small text-muted-2">{{ m.hint }}</span>
+            </label>
+          </div>
+        }
+      </div>
+    </div>
+    @if (mode() === 'quantity') {
+      <div class="col-sm-4">
+        <label class="form-label" for="rf-qty">Units available</label>
+        <input id="rf-qty" type="number" min="1" class="form-control" formControlName="quantity" />
+      </div>
+    }
+    @if (mode() === 'nightly') {
+      <div class="col-sm-4">
+        <label class="form-label" for="rf-in">Check-in from</label>
+        <input id="rf-in" type="time" class="form-control" formControlName="check_in_time" />
+      </div>
+      <div class="col-sm-4">
+        <label class="form-label" for="rf-out">Check-out by</label>
+        <input id="rf-out" type="time" class="form-control" formControlName="check_out_time" />
+      </div>
+    }
+    <div class="col-sm-6 col-md-3">
+      <label class="form-label" for="rf-min">Minimum ({{ durationUnit() }})</label>
+      <input id="rf-min" type="number" min="0" class="form-control" formControlName="minimum_duration" />
+    </div>
+    <div class="col-sm-6 col-md-3">
+      <label class="form-label" for="rf-max">Maximum ({{ durationUnit() }})</label>
+      <input id="rf-max" type="number" min="0" class="form-control" formControlName="maximum_duration" />
+    </div>
+    <div class="col-sm-6 col-md-3">
+      <label class="form-label" for="rf-bb">Set-up buffer (min)</label>
+      <input id="rf-bb" type="number" min="0" class="form-control" formControlName="buffer_before" />
+    </div>
+    <div class="col-sm-6 col-md-3">
+      <label class="form-label" for="rf-ba">Clean-up buffer (min)</label>
+      <input id="rf-ba" type="number" min="0" class="form-control" formControlName="buffer_after" />
+    </div>
+  </div>
+
+  <div class="small-caps mb-2">Pricing</div>
+  <div class="row g-3 mb-4">
+    <div class="col-sm-5">
+      <label class="form-label" for="rf-price">Price <span class="text-muted-2 fw-normal">{{ priceUnit() }}</span></label>
+      <input id="rf-price" type="number" min="0" step="0.01" class="form-control" formControlName="price" />
+      <app-field-error [control]="form.controls.price" label="Price" />
+    </div>
+    <div class="col-sm-3">
+      <label class="form-label" for="rf-cur">Currency</label>
+      <input id="rf-cur" class="form-control text-uppercase" maxlength="3" formControlName="currency" placeholder="Default" />
+    </div>
+    <div class="col-sm-4">
+      <label class="form-label" for="rf-dep">Deposit</label>
+      <input id="rf-dep" type="number" min="0" step="0.01" class="form-control" formControlName="deposit" />
+    </div>
+  </div>
+
+  @if (timeBased() || mode() === 'daily' || mode() === 'multi_day') {
+    <div class="d-flex align-items-center mb-2">
+      <span class="small-caps">Operating hours</span>
+      <div class="form-check form-switch ms-auto mb-0">
+        <input class="form-check-input" type="checkbox" id="rf-hours" formControlName="restrict_hours" />
+        <label class="form-check-label small" for="rf-hours">Restrict hours</label>
+      </div>
+    </div>
+    @if (restrictHours()) {
+      <div class="border rounded mb-4">
+        @for (d of days; track d.key) {
+          <div class="d-flex align-items-center gap-2 px-3 py-2 border-bottom hours-row">
+            <label class="form-check mb-0" style="width: 8rem">
+              <input class="form-check-input" type="checkbox" [checked]="hours()[d.key].open" [disabled]="readonly()" (change)="setDay(d.key, { open: $any($event.target).checked })" />
+              <span class="form-check-label">{{ d.label }}</span>
+            </label>
+            @if (hours()[d.key].open) {
+              <input type="time" class="form-control form-control-sm" style="max-width: 8rem" [value]="hours()[d.key].from" [disabled]="readonly()" [attr.aria-label]="d.label + ' opens'" (change)="setDay(d.key, { from: $any($event.target).value })" />
+              <span class="text-muted-2">–</span>
+              <input type="time" class="form-control form-control-sm" style="max-width: 8rem" [value]="hours()[d.key].to" [disabled]="readonly()" [attr.aria-label]="d.label + ' closes'" (change)="setDay(d.key, { to: $any($event.target).value })" />
+            } @else {
+              <span class="small text-muted-2">Closed</span>
+            }
+          </div>
+        }
+      </div>
+    } @else {
+      <p class="small text-muted-2 mb-4">Bookable at any time.</p>
+    }
+  }
+
+  @if (customFields().length) {
+    <div class="small-caps mb-2">{{ selectedType()?.name }} details</div>
+    <div class="row g-3 mb-4" [formGroup]="attributes">
+      @for (f of customFields(); track f.key) {
+        <div [class]="f.type === 'textarea' ? 'col-12' : 'col-sm-6'">
+          @switch (f.type) {
+            @case ('boolean') {
+              <div class="form-check form-switch mt-sm-4">
+                <input class="form-check-input" type="checkbox" [id]="'cf-' + f.key" [formControlName]="f.key" />
+                <label class="form-check-label" [for]="'cf-' + f.key">{{ f.label }}</label>
+              </div>
+            }
+            @case ('select') {
+              <label class="form-label" [for]="'cf-' + f.key">{{ f.label }}@if (f.required) { *}</label>
+              <select class="form-select" [id]="'cf-' + f.key" [formControlName]="f.key">
+                <option value="">—</option>
+                @for (o of f.options; track o) { <option [value]="o">{{ o }}</option> }
+              </select>
+            }
+            @case ('textarea') {
+              <label class="form-label" [for]="'cf-' + f.key">{{ f.label }}@if (f.required) { *}</label>
+              <textarea class="form-control" rows="3" [id]="'cf-' + f.key" [formControlName]="f.key"></textarea>
+            }
+            @default {
+              <label class="form-label" [for]="'cf-' + f.key">{{ f.label }}@if (f.required) { *}</label>
+              <input class="form-control" [type]="f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'" [id]="'cf-' + f.key" [formControlName]="f.key" />
+            }
+          }
+          <app-field-error [control]="attributes.get(f.key)" [label]="f.label" />
+        </div>
+      }
+    </div>
+  }
+
+  @if (amenities().length) {
+    <div class="small-caps mb-2">Amenities</div>
+    <div class="d-flex flex-wrap gap-2 mb-4">
+      @for (a of amenities(); track a.id) {
+        <label class="amenity-chip" [class.active]="selectedAmenities().has(a.id)">
+          <input type="checkbox" class="visually-hidden" [checked]="selectedAmenities().has(a.id)" [disabled]="readonly()" (change)="toggleAmenity(a.id, $any($event.target).checked)" />
+          @if (a.icon) { <i class="bi {{ a.icon }} me-1"></i> }{{ a.name }}
+        </label>
+      }
+    </div>
+  }
+
+  <div class="small-caps mb-2">Visibility</div>
+  <div class="form-check form-switch">
+    <input class="form-check-input" type="checkbox" id="rf-public" formControlName="publicly_bookable" />
+    <label class="form-check-label" for="rf-public">Show on the public booking page</label>
+  </div>
+  <div class="form-check form-switch">
+    <input class="form-check-input" type="checkbox" id="rf-approval" formControlName="requires_approval" />
+    <label class="form-check-label" for="rf-approval">Bookings require approval</label>
+  </div>
+</form>

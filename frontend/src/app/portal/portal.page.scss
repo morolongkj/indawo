@@ -1,0 +1,9 @@
+:host { display: block; min-height: 100vh; background: #f5f6f8; }
+.portal-header { background: #0f1f33; color: #fff; padding: 1rem 0; }
+.portal-header a, .portal-header button { color: #c9d3e0; }
+.wrap { width: min(980px, calc(100% - 2rem)); margin-inline: auto; }
+.signin { max-width: 420px; margin: 3rem auto; }
+.row-card { background: #fff; border: 1px solid var(--in-border); border-radius: .75rem; padding: .9rem 1rem; display: flex; justify-content: space-between; gap: .75rem; align-items: center; cursor: pointer; text-align: left; width: 100%; }
+.row-card:hover { border-color: #b8c4d4; }
+.qr { width: min(260px, 70vw); image-rendering: pixelated; }
+.bank dt { font-weight: 500; color: var(--in-muted); }

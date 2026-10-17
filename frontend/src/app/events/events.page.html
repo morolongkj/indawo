@@ -1,0 +1,153 @@
+<app-page-header title="Events" subtitle="Programmes, speakers, attendees and ticketing.">
+  @if (canTickets()) { <a class="btn btn-outline-secondary btn-icon" routerLink="/tickets/scan"><i class="bi bi-qr-code-scan"></i>Scanner</a> }
+  @if (canManage) { <button class="btn btn-primary btn-icon" (click)="create()"><i class="bi bi-plus-lg"></i>New event</button> }
+</app-page-header>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="upcoming" [checked]="upcoming()" (change)="toggleUpcoming()" /><label class="form-check-label" for="upcoming">Upcoming only</label></div>
+</div>
+
+@if (loading()) {
+  <div class="card"><app-table-skeleton [rows]="5" [cols]="4" /></div>
+} @else if (!events().length) {
+  <div class="card"><app-empty-state icon="bi-calendar-event" title="No events" message="Create an event to build its programme and sell tickets." /></div>
+} @else {
+  <div class="in-card-list">
+    @for (e of events(); track e.id) {
+      <article class="in-item" (click)="show(e)" (keydown.enter)="show(e)" tabindex="0">
+        <div class="text-center px-2" style="min-width: 56px">
+          <div class="small-caps">{{ e.starts_at | date: 'MMM' }}</div><div class="fs-4 fw-semibold lh-1">{{ e.starts_at | date: 'd' }}</div>
+        </div>
+        <div class="flex-grow-1">
+          <div class="d-flex flex-wrap align-items-center gap-2"><strong>{{ e.name }}</strong><app-status-badge [status]="e.status" />@if (e.visibility !== 'public') { <span class="badge badge-soft bg-secondary">{{ e.visibility }}</span> }</div>
+          <div class="small text-muted-2">{{ e.starts_at | date: 'EEE d MMM, HH:mm' }} – {{ e.ends_at | date: 'EEE d MMM, HH:mm' }}@if (e.venue_name) { · {{ e.venue_name }} }@if (e.city) { , {{ e.city }} }</div>
+          <div class="small mt-1"><i class="bi bi-people me-1"></i>{{ e.attendee_count }}@if (e.capacity) { / {{ e.capacity }} } registered · {{ e.checked_in_count }} checked in</div>
+        </div>
+      </article>
+    }
+  </div>
+  <app-pagination [pagination]="pagination()" (pageChange)="goTo($event)" />
+}
+
+<app-drawer [open]="open()" [title]="selected()?.name ?? 'New event'" width="900px" (closed)="open.set(false)">
+  @if (selected(); as e) {
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3"><app-status-badge [status]="e.status" /><span class="small text-muted-2">/{{ e.slug }}</span>
+      @if (e.customer) { <span class="small">Organiser: {{ e.customer.display_name }}</span> }</div>
+    <nav class="in-tabs">
+      <button [class.active]="tab() === 'details'" (click)="setTab('details')">Details</button>
+      <button [class.active]="tab() === 'programme'" (click)="setTab('programme')">Programme</button>
+      <button [class.active]="tab() === 'attendees'" (click)="setTab('attendees')">Attendees</button>
+      @if (canTickets()) { <button [class.active]="tab() === 'tickets'" (click)="setTab('tickets')">Ticket types</button> }
+    </nav>
+  }
+
+  @if (tab() === 'details') {
+    <form class="row g-3" (ngSubmit)="save()">
+      <div class="col-md-8"><label class="form-label" for="en">Name</label><input id="en" class="form-control" name="name" [(ngModel)]="form.name" required placeholder="Leadership Conference 2026" [disabled]="!canManage" /></div>
+      <div class="col-md-4"><label class="form-label" for="et">Type</label><select id="et" class="form-select text-capitalize" name="event_type" [(ngModel)]="form.event_type" [disabled]="!canManage">@for (t of eventTypes; track t) { <option [value]="t">{{ t }}</option> }</select></div>
+      <div class="col-md-6"><label class="form-label" for="es">Starts</label><input id="es" type="datetime-local" class="form-control" name="starts_at" [(ngModel)]="form.starts_at" [disabled]="!canManage" /></div>
+      <div class="col-md-6"><label class="form-label" for="ee">Ends</label><input id="ee" type="datetime-local" class="form-control" name="ends_at" [(ngModel)]="form.ends_at" [disabled]="!canManage" /></div>
+      <div class="col-md-5"><label class="form-label" for="ev">Venue</label><input id="ev" class="form-control" name="venue_name" [(ngModel)]="form.venue_name" [disabled]="!canManage" /></div>
+      <div class="col-md-4"><label class="form-label" for="ec">City</label><input id="ec" class="form-control" name="city" [(ngModel)]="form.city" [disabled]="!canManage" /></div>
+      <div class="col-md-3"><label class="form-label" for="ecap">Capacity</label><input id="ecap" type="number" min="1" class="form-control" name="capacity" [(ngModel)]="form.capacity" [disabled]="!canManage" /></div>
+      <div class="col-md-4"><label class="form-label" for="evis">Visibility</label><select id="evis" class="form-select" name="visibility" [(ngModel)]="form.visibility" [disabled]="!canManage"><option value="public">Public (listed)</option><option value="unlisted">Unlisted (link only)</option><option value="private">Private</option></select></div>
+      <div class="col-md-8"><label class="form-label" for="esum">Summary</label><input id="esum" class="form-control" name="summary" [(ngModel)]="form.summary" maxlength="500" [disabled]="!canManage" /></div>
+      <div class="col-12"><label class="form-label" for="edesc">Description</label><textarea id="edesc" class="form-control" rows="4" name="description" [(ngModel)]="form.description" [disabled]="!canManage"></textarea></div>
+      @if (canManage) { <div class="col-12 text-end"><button class="btn btn-primary" [disabled]="busy() || !form.name">{{ selected() ? 'Save event' : 'Create draft' }}</button></div> }
+    </form>
+  }
+
+  @if (tab() === 'programme' && selected(); as e) {
+    @for (group of sessionsByDay(); track group.day) {
+      <div class="in-section-title">{{ group.day | date: 'EEEE d MMMM' }}</div>
+      <ul class="list-group mb-2">
+        @for (s of group.sessions; track s.id) {
+          <li class="list-group-item d-flex gap-3 align-items-start">
+            <span class="text-nowrap fw-semibold small" style="min-width: 92px">{{ s.starts_at.slice(11, 16) }}–{{ s.ends_at.slice(11, 16) }}</span>
+            <div class="flex-grow-1"><strong>{{ s.title }}</strong> <span class="badge badge-soft bg-secondary text-capitalize">{{ s.session_type }}</span>
+              <div class="small text-muted-2">@if (s.room) { {{ s.room }} }@if (s.speaker_ids.length) { · {{ speakerNames(s.speaker_ids) }} }</div></div>
+            @if (canManage) { <button class="btn btn-sm btn-link text-danger" (click)="removeChild('sessions', s.id)" aria-label="Remove session"><i class="bi bi-x-lg"></i></button> }
+          </li>
+        }
+      </ul>
+    } @empty { <p class="text-muted-2">No sessions yet. Build the programme below.</p> }
+    @if (canManage) {
+      <div class="in-section-title">Add session</div>
+      <div class="row g-2 align-items-end">
+        <div class="col-md-4"><input class="form-control" placeholder="Title (e.g. Keynote)" [(ngModel)]="session.title" aria-label="Session title" /></div>
+        <div class="col-md-2"><input type="date" class="form-control" [(ngModel)]="session.date" aria-label="Date" /></div>
+        <div class="col-6 col-md-1"><input type="time" class="form-control" [(ngModel)]="session.start" aria-label="Start" /></div>
+        <div class="col-6 col-md-1"><input type="time" class="form-control" [(ngModel)]="session.end" aria-label="End" /></div>
+        <div class="col-md-2"><select class="form-select text-capitalize" [(ngModel)]="session.session_type" aria-label="Type">@for (t of sessionTypes; track t) { <option [value]="t">{{ t }}</option> }</select></div>
+        <div class="col-md-2"><input class="form-control" placeholder="Room" [(ngModel)]="session.room" aria-label="Room" /></div>
+        <div class="col-md-4"><select class="form-select" [(ngModel)]="session.track_id" aria-label="Track"><option value="">No track</option>@for (t of e.tracks ?? []; track t.id) { <option [value]="t.id">{{ t.name }}</option> }</select></div>
+        <div class="col-md-6"><select class="form-select" multiple [(ngModel)]="session.speaker_ids" aria-label="Speakers" size="2">@for (sp of e.speakers ?? []; track sp.id) { <option [value]="sp.id">{{ sp.name }}</option> }</select></div>
+        <div class="col-md-2"><button class="btn btn-outline-primary w-100" [disabled]="busy() || !session.title" (click)="addSession()">Add</button></div>
+      </div>
+      <div class="row g-4 mt-1">
+        <div class="col-md-6"><div class="in-section-title">Speakers</div>
+          @for (sp of e.speakers ?? []; track sp.id) { <div class="d-flex justify-content-between border-bottom py-1 small"><span><strong>{{ sp.name }}</strong> {{ sp.title }}@if (sp.organisation) { · {{ sp.organisation }} }</span><button class="btn btn-sm btn-link text-danger p-0" (click)="removeChild('speakers', sp.id)" aria-label="Remove speaker"><i class="bi bi-x"></i></button></div> }
+          <div class="input-group input-group-sm mt-2"><input class="form-control" placeholder="Name" [(ngModel)]="speaker.name" aria-label="Speaker name" /><input class="form-control" placeholder="Title" [(ngModel)]="speaker.title" aria-label="Speaker title" /><button class="btn btn-outline-primary" [disabled]="!speaker.name" (click)="addSpeaker()">Add</button></div></div>
+        <div class="col-md-6"><div class="in-section-title">Tracks</div>
+          @for (t of e.tracks ?? []; track t.id) { <div class="d-flex justify-content-between border-bottom py-1 small"><span><i class="bi bi-circle-fill me-1" [style.color]="t.color"></i>{{ t.name }}</span><button class="btn btn-sm btn-link text-danger p-0" (click)="removeChild('tracks', t.id)" aria-label="Remove track"><i class="bi bi-x"></i></button></div> }
+          <div class="input-group input-group-sm mt-2"><input class="form-control" placeholder="Track name" [(ngModel)]="track.name" aria-label="Track name" /><input type="color" class="form-control form-control-color" [(ngModel)]="track.color" aria-label="Track colour" /><button class="btn btn-outline-primary" [disabled]="!track.name" (click)="addTrack()">Add</button></div></div>
+      </div>
+    }
+  }
+
+  @if (tab() === 'attendees') {
+    @if (canAttendees) {
+      <div class="row g-2 align-items-end mb-3">
+        <div class="col-md-3"><input class="form-control" placeholder="Name" [(ngModel)]="attendee.name" aria-label="Attendee name" /></div>
+        <div class="col-md-3"><input type="email" class="form-control" placeholder="Email" [(ngModel)]="attendee.email" aria-label="Attendee email" /></div>
+        <div class="col-md-2"><input class="form-control" placeholder="Organisation" [(ngModel)]="attendee.organisation" aria-label="Organisation" /></div>
+        <div class="col-md-2"><input class="form-control" placeholder="Dietary needs" [(ngModel)]="attendee.dietary_requirements" aria-label="Dietary requirements" /></div>
+        <div class="col-md-2"><button class="btn btn-outline-primary w-100" [disabled]="busy() || !attendee.name" (click)="addAttendee()">Register</button></div>
+      </div>
+    }
+    <div class="table-responsive border rounded"><table class="table"><thead><tr><th>Name</th><th class="in-hide-mobile">Organisation</th><th class="in-hide-mobile">Source</th><th>Status</th><th></th></tr></thead><tbody>
+      @for (a of attendees(); track a.id) {
+        <tr><td><strong>{{ a.name }}</strong><small class="d-block text-muted-2">{{ a.email }}@if (a.dietary_requirements) { · {{ a.dietary_requirements }} }</small></td><td class="in-hide-mobile">{{ a.organisation }}</td><td class="in-hide-mobile text-capitalize">{{ a.source }}</td><td><app-status-badge [status]="a.status" /></td>
+          <td class="text-end">@if (canAttendees && a.status !== 'cancelled') { <button class="btn btn-sm btn-outline-success" (click)="checkIn(a)">{{ a.status === 'checked_in' ? 'Undo' : 'Check in' }}</button> }</td></tr>
+      } @empty { <tr><td colspan="5" class="text-center text-muted-2 py-4">No attendees yet.</td></tr> }
+    </tbody></table></div>
+  }
+
+  @if (tab() === 'tickets') {
+    <div class="table-responsive border rounded mb-3"><table class="table"><thead><tr><th>Ticket type</th><th class="text-end">Price</th><th class="text-end">Sold</th><th class="in-hide-mobile">On sale</th><th>Status</th><th></th></tr></thead><tbody>
+      @for (t of ticketTypes(); track t.id) {
+        <tr><td><strong>{{ t.name }}</strong><small class="d-block text-muted-2 text-capitalize">{{ t.kind.replace('_', ' ') }}</small></td><td class="text-end">{{ t.currency }} {{ t.price | number: '1.2-2' }}</td>
+          <td class="text-end">{{ t.sold_count }}@if (t.capacity) { / {{ t.capacity }} }</td><td class="in-hide-mobile small">{{ t.sale_starts_at?.slice(0, 10) ?? 'now' }} → {{ t.sale_ends_at?.slice(0, 10) ?? 'event' }}</td>
+          <td><app-status-badge [status]="t.status" /></td><td class="text-end">@if (canManageTickets) { <button class="btn btn-sm btn-link" (click)="editType(t)">Edit</button> }</td></tr>
+      } @empty { <tr><td colspan="6" class="text-center text-muted-2 py-4">No ticket types yet.</td></tr> }
+    </tbody></table></div>
+    @if (canManageTickets) {
+      <div class="in-section-title">{{ ticketType.id ? 'Edit ticket type' : 'Add ticket type' }}</div>
+      <div class="row g-2">
+        <div class="col-md-4"><label class="form-label" for="tn">Name</label><input id="tn" class="form-control" [(ngModel)]="ticketType.name" /></div>
+        <div class="col-md-3"><label class="form-label" for="tk">Kind</label><select id="tk" class="form-select text-capitalize" [(ngModel)]="ticketType.kind">@for (k of ticketKinds; track k) { <option [value]="k">{{ k.replace('_', ' ') }}</option> }</select></div>
+        <div class="col-md-2"><label class="form-label" for="tp">Price</label><input id="tp" type="number" min="0" step="0.01" class="form-control" [(ngModel)]="ticketType.price" [disabled]="ticketType.kind === 'complimentary'" /></div>
+        <div class="col-md-3"><label class="form-label" for="tc">Capacity</label><input id="tc" type="number" min="1" class="form-control" [(ngModel)]="ticketType.capacity" placeholder="Unlimited" /></div>
+        <div class="col-md-3"><label class="form-label" for="ts">Sale starts</label><input id="ts" type="datetime-local" class="form-control" [(ngModel)]="ticketType.sale_starts_at" /></div>
+        <div class="col-md-3"><label class="form-label" for="te">Sale ends</label><input id="te" type="datetime-local" class="form-control" [(ngModel)]="ticketType.sale_ends_at" /></div>
+        <div class="col-md-2"><label class="form-label" for="tmo">Max / order</label><input id="tmo" type="number" min="1" max="100" class="form-control" [(ngModel)]="ticketType.max_per_order" /></div>
+        <div class="col-md-2"><label class="form-label" for="tmc">Max / customer</label><input id="tmc" type="number" min="1" class="form-control" [(ngModel)]="ticketType.max_per_customer" /></div>
+        <div class="col-md-2"><label class="form-label" for="tst">Status</label><select id="tst" class="form-select" [(ngModel)]="ticketType.status"><option value="active">Active</option><option value="hidden">Hidden</option><option value="closed">Closed</option></select></div>
+        <div class="col-12 text-end"><button class="btn btn-primary" [disabled]="busy() || !ticketType.name" (click)="saveType()">Save ticket type</button></div>
+      </div>
+    }
+  }
+
+  <div drawer-footer class="d-flex flex-wrap gap-2">
+    @if (selected(); as e) {
+      @if (canPublish) {
+        @if (e.status === 'draft') { <button class="btn btn-outline-primary" [disabled]="busy()" (click)="transition('publish')">Publish</button><button class="btn btn-primary" [disabled]="busy()" (click)="transition('open-registration')">Publish &amp; open registration</button> }
+        @if (e.status === 'published') { <button class="btn btn-primary" [disabled]="busy()" (click)="transition('open-registration')">Open registration</button><button class="btn btn-outline-secondary" [disabled]="busy()" (click)="transition('unpublish')">Unpublish</button> }
+        @if (e.status === 'registration_open') { <button class="btn btn-outline-secondary" [disabled]="busy()" (click)="transition('close-registration')">Close registration</button> }
+        @if (['published', 'registration_open', 'sold_out'].includes(e.status)) { <button class="btn btn-success" [disabled]="busy()" (click)="transition('start')">Start event</button> }
+        @if (e.status === 'in_progress') { <button class="btn btn-success" [disabled]="busy()" (click)="transition('complete')">Mark completed</button> }
+        @if (!['completed', 'cancelled'].includes(e.status)) { <button class="btn btn-outline-danger" [disabled]="busy()" (click)="transition('cancel')">Cancel</button> }
+      }
+    }
+  </div>
+</app-drawer>

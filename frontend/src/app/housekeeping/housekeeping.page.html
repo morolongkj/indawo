@@ -1,0 +1,451 @@
+<app-page-header title="Housekeeping" subtitle="Room readiness, cleaning work and inspections.">
+  @if (canCreate) {
+    <button class="btn btn-primary" (click)="openCreate('task')">
+      <i class="bi bi-plus-lg me-1"></i>New task
+    </button>
+  }
+</app-page-header>
+
+<nav class="hk-tabs" aria-label="Housekeeping sections">
+  @if (canDashboard) {
+    <button [class.active]="tab() === 'today'" (click)="setTab('today')">
+      <i class="bi bi-sun"></i>Today
+    </button>
+  }
+  <button [class.active]="tab() === 'rooms'" (click)="setTab('rooms')">
+    <i class="bi bi-grid"></i>Room board
+  </button>
+  @if (canAssign) {
+    <button [class.active]="tab() === 'tasks'" (click)="setTab('tasks')">
+      <i class="bi bi-list-check"></i>All tasks
+    </button>
+  }
+  @if (canTasks) {
+    <button [class.active]="tab() === 'mine'" (click)="setTab('mine')">
+      <i class="bi bi-person-check"></i>My rooms
+    </button>
+  }
+  @if (canInspect) {
+    <button [class.active]="tab() === 'inspections'" (click)="setTab('inspections')">
+      <i class="bi bi-clipboard-check"></i>Inspections
+    </button>
+  }
+  <button [class.active]="tab() === 'records'" (click)="setTab('records')">
+    <i class="bi bi-exclamation-diamond"></i>Records
+  </button>
+</nav>
+
+@if (loading()) {
+  <div class="py-5 text-center"><span class="spinner-border text-primary"></span></div>
+} @else if (tab() === 'today' && dashboard(); as d) {
+  <section class="metrics">
+    <article class="danger">
+      <span>Dirty rooms</span><strong>{{ d.rooms.dirty }}</strong
+      ><i class="bi bi-exclamation-circle"></i>
+    </article>
+    <article>
+      <span>Cleaning</span><strong>{{ d.rooms.cleaning }}</strong
+      ><i class="bi bi-stars"></i>
+    </article>
+    <article class="warning">
+      <span>Awaiting inspection</span><strong>{{ d.rooms.needs_inspection }}</strong
+      ><i class="bi bi-clipboard-check"></i>
+    </article>
+    <article class="success">
+      <span>Ready rooms</span><strong>{{ d.rooms.inspected }}</strong
+      ><i class="bi bi-check-circle"></i>
+    </article>
+    <article>
+      <span>Out of service</span><strong>{{ d.rooms.out_of_service }}</strong
+      ><i class="bi bi-tools"></i>
+    </article>
+    <article>
+      <span>Unassigned tasks</span><strong>{{ d.tasks.unassigned }}</strong
+      ><i class="bi bi-person-plus"></i>
+    </article>
+  </section>
+  <div class="today-grid">
+    <section class="card">
+      <div class="card-header"><strong>Today</strong></div>
+      <div class="today-numbers">
+        <div>
+          <strong>{{ d.today.check_outs }}</strong
+          ><span>Departures</span>
+        </div>
+        <div>
+          <strong>{{ d.today.arrivals }}</strong
+          ><span>Arrivals</span>
+        </div>
+        <div>
+          <strong>{{ d.tasks.in_progress }}</strong
+          ><span>In cleaning</span>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-header d-flex justify-content-between">
+        <strong>Urgent turnarounds</strong
+        ><span class="badge bg-danger">{{ d.urgent_turnarounds.length }}</span>
+      </div>
+      <div class="list-group list-group-flush">
+        @for (item of d.urgent_turnarounds; track item.room.id) {
+          <div class="list-group-item d-flex align-items-center gap-3">
+            <span class="room-number">{{ item.room.room_number }}</span>
+            <div>
+              <strong>{{ item.room.room_type.name }}</strong
+              ><small class="d-block text-danger"
+                >Arrival {{ item.next_arrival_at | date: 'shortTime' }} ·
+                {{ item.room.housekeeping.status.replace('_', ' ') }}</small
+              >
+            </div>
+          </div>
+        } @empty {
+          <div class="empty">No urgent room turnarounds.</div>
+        }
+      </div>
+    </section>
+  </div>
+  <section class="card mt-3">
+    <div class="card-header"><strong>Staff workload</strong></div>
+    <div class="workload">
+      @for (row of d.workload; track row.user.id) {
+        <div>
+          <span class="avatar">{{ row.user.name.charAt(0) }}</span
+          ><strong>{{ row.user.name }}</strong
+          ><small
+            >{{ row.assigned }} assigned · {{ row.completed }} completed ·
+            {{ row.in_progress }} active</small
+          >
+        </div>
+      } @empty {
+        <div class="empty">No assigned work yet.</div>
+      }
+    </div>
+  </section>
+} @else if (tab() === 'rooms') {
+  <div class="board-toolbar">
+    <div class="filter-pills">
+      <button [class.active]="!roomFilter()" (click)="roomFilter.set('')">All</button>
+      @for (
+        status of ['dirty', 'cleaning', 'needs_inspection', 'inspected', 'out_of_service'];
+        track status
+      ) {
+        <button [class.active]="roomFilter() === status" (click)="roomFilter.set(status)">
+          {{ status.replace('_', ' ') }}
+        </button>
+      }
+    </div>
+  </div>
+  <section class="room-board">
+    @for (room of filteredRooms(); track room.id) {
+      <article [class]="'room-tile ' + room.housekeeping.status">
+        <div class="d-flex justify-content-between">
+          <span class="room-number">{{ room.room_number }}</span
+          ><app-status-badge [status]="room.housekeeping.status" />
+        </div>
+        <strong>{{ room.room_type.name }}</strong
+        ><small>Floor {{ room.floor || '—' }} · {{ room.status.replace('_', ' ') }}</small>
+        @if (canUpdateRoom) {
+          <select
+            class="form-select form-select-sm mt-3"
+            [value]="room.housekeeping.status"
+            (change)="updateRoom(room, $any($event.target).value)"
+          >
+            @for (
+              status of [
+                'clean',
+                'dirty',
+                'cleaning',
+                'needs_inspection',
+                'inspected',
+                'out_of_service',
+              ];
+              track status
+            ) {
+              <option [value]="status">{{ status.replace('_', ' ') }}</option>
+            }
+          </select>
+        }
+      </article>
+    } @empty {
+      <div class="empty">No rooms match this filter.</div>
+    }
+  </section>
+} @else if (tab() === 'tasks' || tab() === 'mine' || tab() === 'inspections') {
+  <section class="task-list">
+    @for (
+      task of tab() === 'mine' ? myTasks() : tab() === 'inspections' ? inspectionTasks() : tasks();
+      track task.id
+    ) {
+      <button class="task-card" (click)="openTask(task)">
+        <span class="priority-line" [class.urgent]="task.priority === 'urgent'"></span>
+        <div class="task-room">
+          <strong>{{ task.room.room_number }}</strong
+          ><small>{{ task.room_type.name }}</small>
+        </div>
+        <div class="task-info">
+          <strong>{{ task.task_type.replace('_', ' ') }}</strong
+          ><span>{{ task.assignee?.name || 'Unassigned' }}</span>
+        </div>
+        <app-status-badge [status]="task.priority" /><app-status-badge [status]="task.status" /><i
+          class="bi bi-chevron-right"
+        ></i>
+      </button>
+    } @empty {
+      <div class="empty card">
+        {{
+          tab() === 'mine'
+            ? 'You have no housekeeping tasks assigned.'
+            : tab() === 'inspections'
+              ? 'No rooms are awaiting inspection.'
+              : 'No housekeeping tasks yet.'
+        }}
+      </div>
+    }
+  </section>
+} @else if (tab() === 'records') {
+  <div class="records-head">
+    <div>
+      <h2>Operational records</h2>
+      <p>Maintenance handoffs and guest property.</p>
+    </div>
+    @if (canComplete) {
+      <div>
+        <button class="btn btn-outline-primary me-2" (click)="openCreate('issue')">
+          Report issue</button
+        ><button class="btn btn-primary" (click)="openCreate('lost')">Record lost item</button>
+      </div>
+    }
+  </div>
+  <div class="today-grid">
+    <section class="card">
+      <div class="card-header"><strong>Room issues</strong></div>
+      <div class="list-group list-group-flush">
+        @for (issue of issues(); track issue.id) {
+          <div class="list-group-item">
+            <div class="d-flex justify-content-between">
+              <strong>Room {{ roomName(issue.room_id) }} · {{ issue.category }}</strong
+              ><app-status-badge [status]="issue.severity" />
+            </div>
+            <p class="mb-1">{{ issue.description }}</p>
+            <small>{{ issue.created_at | date: 'medium' }}</small>
+          </div>
+        } @empty {
+          <div class="empty">No open housekeeping issues.</div>
+        }
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-header"><strong>Lost and found</strong></div>
+      <div class="list-group list-group-flush">
+        @for (item of lostFound(); track item.id) {
+          <div class="list-group-item">
+            <div class="d-flex justify-content-between">
+              <strong>Room {{ roomName(item.room_id) }}</strong
+              ><app-status-badge [status]="item.status" />
+            </div>
+            <p class="mb-1">{{ item.item_description }}</p>
+            <small>{{ item.found_at | date: 'medium' }}</small>
+          </div>
+        } @empty {
+          <div class="empty">No lost property records.</div>
+        }
+      </div>
+    </section>
+  </div>
+}
+
+<app-drawer
+  [open]="drawer()"
+  [title]="
+    selectedTask()
+      ? 'Room ' + selectedTask()!.room.room_number
+      : editor() === 'task'
+        ? 'New housekeeping task'
+        : editor() === 'issue'
+          ? 'Report room issue'
+          : 'Record lost item'
+  "
+  width="560px"
+  (closed)="drawer.set(false)"
+>
+  @if (selectedTask(); as task) {
+    <div class="task-detail">
+      <div class="detail-hero">
+        <div>
+          <span>{{ task.task_type.replace('_', ' ') }}</span>
+          <h2>Room {{ task.room.room_number }}</h2>
+          <p>{{ task.room_type.name }}</p>
+        </div>
+        <app-status-badge [status]="task.status" />
+      </div>
+      @if (canAssign && ['pending', 'assigned'].includes(task.status)) {
+        <label class="form-label">Assigned housekeeper</label
+        ><select
+          class="form-select mb-4"
+          [value]="task.assigned_to || ''"
+          (change)="assign(task, $any($event.target).value)"
+        >
+          <option value="">Choose staff member</option>
+          @for (person of staff(); track person.id) {
+            <option [value]="person.id">{{ person.name }}</option>
+          }
+        </select>
+      }
+      <h3>Cleaning checklist</h3>
+      <div class="checklist">
+        @for (item of task.checklist; track item.id) {
+          <label
+            ><input
+              type="checkbox"
+              [checked]="item.is_completed"
+              [disabled]="task.status !== 'in_progress' || !canComplete"
+              (change)="toggleItem(task, item.id, $any($event.target).checked)"
+            /><span>{{ item.label }}</span>
+            @if (item.is_required) {
+              <small>Required</small>
+            }
+          </label>
+        } @empty {
+          <div class="empty">No checklist is attached to this task.</div>
+        }
+      </div>
+      @if (task.notes) {
+        <div class="alert alert-light mt-3">{{ task.notes }}</div>
+      }
+    </div>
+  }
+  @if (selectedTask(); as task) {
+    <ng-container drawer-footer>
+      <div class="w-100 d-flex gap-2 justify-content-end">
+        @if (['pending', 'assigned'].includes(task.status) && canStart) {
+          <button class="btn btn-primary" [disabled]="saving()" (click)="action(task, 'start')">
+            Start cleaning
+          </button>
+        }
+        @if (task.status === 'in_progress' && canComplete) {
+          <button class="btn btn-primary" [disabled]="saving()" (click)="action(task, 'complete')">
+            Complete cleaning
+          </button>
+        }
+        @if (task.status === 'completed' && canInspect) {
+          <button class="btn btn-outline-danger" (click)="reject(task)">Reject</button
+          ><button class="btn btn-success" (click)="action(task, 'inspect')">
+            Approve & mark ready
+          </button>
+        }
+      </div>
+    </ng-container>
+  }
+  @if (!selectedTask() && editor() === 'task') {
+    <form [formGroup]="taskForm" class="vstack gap-3">
+      <label
+        >Room<select class="form-select" formControlName="room_id">
+          @for (room of rooms(); track room.id) {
+            <option [value]="room.id">{{ room.room_number }} · {{ room.room_type.name }}</option>
+          }
+        </select></label
+      ><label
+        >Task type<select class="form-select" formControlName="task_type">
+          @for (
+            type of [
+              'checkout_clean',
+              'stayover_clean',
+              'deep_clean',
+              'inspection',
+              'turndown',
+              'maintenance_followup',
+              'custom',
+            ];
+            track type
+          ) {
+            <option [value]="type">{{ type.replace('_', ' ') }}</option>
+          }
+        </select></label
+      >
+      <div class="row">
+        <label class="col"
+          >Priority<select class="form-select" formControlName="priority">
+            @for (p of ['low', 'normal', 'high', 'urgent']; track p) {
+              <option [value]="p">{{ p }}</option>
+            }
+          </select></label
+        ><label class="col"
+          >Assign to<select class="form-select" formControlName="assigned_to">
+            <option value="">Unassigned</option>
+            @for (person of staff(); track person.id) {
+              <option [value]="person.id">{{ person.name }}</option>
+            }
+          </select></label
+        >
+      </div>
+      <label
+        >Notes<textarea class="form-control" rows="4" formControlName="notes"></textarea>
+      </label>
+    </form>
+  } @else if (!selectedTask() && editor() === 'issue') {
+    <form [formGroup]="issueForm" class="vstack gap-3">
+      <label
+        >Room<select class="form-select" formControlName="room_id">
+          @for (room of rooms(); track room.id) {
+            <option [value]="room.id">{{ room.room_number }}</option>
+          }
+        </select></label
+      >
+      <div class="row">
+        <label class="col"
+          >Category<select class="form-select" formControlName="category">
+            <option value="maintenance">Maintenance</option>
+            <option value="damage">Damage</option>
+            <option value="pest_treatment">Pest treatment</option>
+            <option value="other">Other</option>
+          </select></label
+        ><label class="col"
+          >Severity<select class="form-select" formControlName="severity">
+            @for (p of ['low', 'normal', 'high', 'urgent']; track p) {
+              <option [value]="p">{{ p }}</option>
+            }
+          </select></label
+        >
+      </div>
+      <label
+        >Description<textarea
+          class="form-control"
+          rows="5"
+          formControlName="description"
+        ></textarea>
+      </label>
+      <label
+        >Photo evidence (optional)<input
+          class="form-control"
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          (change)="selectIssuePhoto($event)"
+      /></label>
+    </form>
+  } @else if (!selectedTask() && editor() === 'lost') {
+    <form [formGroup]="lostForm" class="vstack gap-3">
+      <label
+        >Room<select class="form-select" formControlName="room_id">
+          @for (room of rooms(); track room.id) {
+            <option [value]="room.id">{{ room.room_number }}</option>
+          }
+        </select></label
+      ><label
+        >Item description<textarea
+          class="form-control"
+          rows="4"
+          formControlName="item_description"
+        ></textarea></label
+      ><label
+        >Notes<textarea class="form-control" rows="3" formControlName="notes"></textarea>
+      </label>
+    </form>
+  }
+  @if (editor()) {
+    <div drawer-footer>
+      <button class="btn btn-light" (click)="drawer.set(false)">Cancel</button
+      ><button class="btn btn-primary" [disabled]="saving()" (click)="save()">Save</button>
+    </div>
+  }
+</app-drawer>

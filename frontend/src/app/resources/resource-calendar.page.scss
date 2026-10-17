@@ -1,0 +1,13 @@
+.calendar-scroll { overflow: auto; }
+.calendar-grid { min-width: 900px; display: grid; grid-template-columns: 190px minmax(700px, 1fr); }
+.resource-heading, .timeline-heading { position: sticky; top: 0; z-index: 2; background: #f9fafb; border-bottom: 1px solid var(--in-border); }
+.resource-heading { left: 0; z-index: 3; padding: .75rem 1rem; font-size: .75rem; text-transform: uppercase; color: var(--in-muted); }
+.timeline-heading, .grid-lines { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); }
+.column-label { padding: .45rem .2rem; text-align: center; border-left: 1px solid var(--in-border); font-size: .72rem; }
+.column-label small { display: block; color: var(--in-muted); }.weekend { background: #faf8f3; }
+.resource-cell { position: sticky; left: 0; z-index: 1; background: white; padding: .55rem 1rem; border-bottom: 1px solid var(--in-border); }
+.resource-cell strong, .resource-cell small { display: block; }.resource-cell small { color: var(--in-muted); }
+.timeline-row { position: relative; border-bottom: 1px solid var(--in-border); overflow: hidden; }
+.grid-lines { position: absolute; inset: 0; }.grid-lines span { border-left: 1px solid #eef0f3; }
+.event { position: absolute; z-index: 1; height: 19px; line-height: 19px; padding: 0 .4rem; border-radius: .25rem; background: #dbe8f5; color: #17365d; font-size: .7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 4px; }
+.event.closure { background: #fde7e3; color: #8f251d; }

@@ -1,0 +1,41 @@
+<app-page-header title="Resource calendar" subtitle="See closures and reservations across every resource." />
+
+<div class="card border-0">
+  <div class="card-header border-bottom d-flex flex-wrap align-items-center gap-2">
+    <div class="btn-group btn-group-sm" aria-label="Calendar navigation">
+      <button class="btn btn-outline-secondary" type="button" (click)="move(-1)" aria-label="Previous"><i class="bi bi-chevron-left"></i></button>
+      <button class="btn btn-outline-secondary" type="button" (click)="today()">Today</button>
+      <button class="btn btn-outline-secondary" type="button" (click)="move(1)" aria-label="Next"><i class="bi bi-chevron-right"></i></button>
+    </div>
+    <strong class="mx-2">{{ title() }}</strong>
+    <div class="ms-auto d-flex flex-wrap gap-2">
+      <select #branch class="form-select form-select-sm" (change)="filter(branch.value, type.value)"><option value="">All branches</option>@for (item of branches(); track item.id) { <option [value]="item.id">{{ item.name }}</option> }</select>
+      <select #type class="form-select form-select-sm" (change)="filter(branch.value, type.value)"><option value="">All types</option>@for (item of types(); track item.id) { <option [value]="item.id">{{ item.name }}</option> }</select>
+      <div class="btn-group btn-group-sm">@for (mode of ['day', 'week', 'month']; track mode) { <button class="btn" [class.btn-primary]="view() === mode" [class.btn-outline-secondary]="view() !== mode" (click)="setView($any(mode))">{{ mode }}</button> }</div>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="p-5 text-center text-muted-2"><span class="spinner-border spinner-border-sm me-2"></span>Loading calendar…</div>
+  } @else if (!feed()?.resources?.length) {
+    <app-empty-state icon="bi-calendar3" title="No resources to display" description="Adjust the filters or add an active resource." />
+  } @else {
+    <div class="calendar-scroll">
+      <div class="calendar-grid" [style.--columns]="range().columns.length">
+        <div class="resource-heading">Resource</div>
+        <div class="timeline-heading">
+          @for (column of range().columns; track column.key) { <div class="column-label" [class.weekend]="column.weekend"><span>{{ column.label }}</span><small>{{ column.sublabel }}</small></div> }
+        </div>
+        @for (resource of feed()!.resources; track resource.id) {
+          <div class="resource-cell" [style.height.px]="rowHeight(resource)"><strong>{{ resource.name }}</strong><small>{{ resource.code }}</small></div>
+          <div class="timeline-row" [style.height.px]="rowHeight(resource)">
+            <div class="grid-lines">@for (column of range().columns; track column.key) { <span [class.weekend]="column.weekend"></span> }</div>
+            @for (event of events(resource.id); track event.source + event.reference + event.start; let index = $index) {
+              @if (placement(event); as p) { <div class="event" [class.closure]="event.source === 'closure'" [style.left.%]="p.left" [style.width.%]="p.width" [style.top.px]="6 + index * 24" [title]="eventTitle(event)">{{ event.label }}</div> }
+            }
+          </div>
+        }
+      </div>
+    </div>
+  }
+</div>

@@ -1,0 +1,13 @@
+<?php
+namespace App\Modules\Housekeeping\Controllers;
+use App\Core\Http\ApiController;use App\Modules\Housekeeping\Models\RoomStatusModel;use App\Modules\Housekeeping\Services\{DashboardService,RoomStatusService};use App\Modules\Users\Models\{UserBranchModel,UserModel};use CodeIgniter\HTTP\ResponseInterface;
+final class HousekeepingController extends ApiController
+{
+ private function rooms():RoomStatusService{return new RoomStatusService($this->context(),service('audit'));}
+ public function dashboard():ResponseInterface{return $this->ok((new DashboardService($this->context(),$this->rooms()))->dashboard());}
+ public function roomsIndex():ResponseInterface{$f=$this->validated(['branch_id'=>'permit_empty|is_uuid','room_type_id'=>'permit_empty|is_uuid','floor'=>'permit_empty|string|max_length[30]','status'=>'permit_empty|in_list['.implode(',',RoomStatusModel::STATUSES).']','accommodation_status'=>'permit_empty|string'],$this->request->getGet()??[]);return $this->ok($this->rooms()->rooms($f));}
+ public function updateRoom(string $id):ResponseInterface{$d=$this->validated(['status'=>'required|in_list['.implode(',',RoomStatusModel::STATUSES).']','notes'=>'permit_empty|string|max_length[2000]']);return $this->ok($this->rooms()->transition($id,$d['status'],$d['notes']??null),'Room housekeeping status updated.');}
+ public function staff():ResponseInterface{$users=(new UserModel())->where('status','active')->orderBy('name')->findAll();$branches=$this->context()->branchIds();if($branches!==null)$users=array_values(array_filter($users,static fn($user)=>(bool)$user['all_branches']||array_intersect((new UserBranchModel())->branchIdsFor($user['id']),$branches)!==[]));return $this->ok(array_map([UserModel::class,'present'],$users));}
+ public function settings():ResponseInterface{return $this->ok(service('moduleService')->configuration($this->context()->requireTenantId(),'housekeeping'));}
+ public function updateSettings():ResponseInterface{$d=$this->validated(['require_housekeeping_inspection'=>'permit_empty|bool_like','require_complete_checklist'=>'permit_empty|bool_like','stayover_cleaning_policy'=>'permit_empty|in_list[daily,on_request,none]','default_checkout_clean_priority'=>'permit_empty|in_list[low,normal,high,urgent]','auto_create_checkout_tasks'=>'permit_empty|bool_like','cleaning_target_minutes'=>'permit_empty|is_natural_no_zero']);foreach(['require_housekeeping_inspection','require_complete_checklist','auto_create_checkout_tasks'] as $key)if(array_key_exists($key,$d))$d[$key]=filter_var($d[$key],FILTER_VALIDATE_BOOLEAN);return $this->ok(service('moduleService')->updateConfiguration($this->context()->requireTenantId(),'housekeeping',$d),'Housekeeping settings saved.');}
+}

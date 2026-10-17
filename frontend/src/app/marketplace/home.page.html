@@ -1,0 +1,377 @@
+<div class="market-page">
+  <app-public-header />
+  <main>
+    <section class="market-hero">
+      <div class="hero-overlay"></div>
+      <div class="market-container hero-content">
+        <span class="eyebrow">DISCOVER LESOTHO</span>
+        <h1>Find the right place<br />for every moment.</h1>
+        <p>Stay. Meet. Celebrate. Book with confidence.</p>
+      </div>
+      <form class="hero-search market-container" [formGroup]="searchForm" (ngSubmit)="search()">
+        <div class="search-tabs" role="tablist" aria-label="Search type">
+          <button type="button" [class.active]="intent() === 'stays'" (click)="setIntent('stays')">
+            <i class="bi bi-moon-stars"></i>Stays</button
+          ><button
+            type="button"
+            [class.active]="intent() === 'venues'"
+            (click)="setIntent('venues')"
+          >
+            <i class="bi bi-building"></i>Venues</button
+          ><button
+            type="button"
+            [class.active]="intent() === 'events'"
+            (click)="setIntent('events')"
+          >
+            <i class="bi bi-ticket-perforated"></i>Events
+          </button>
+        </div>
+        <div class="search-fields">
+          <label class="search-field location"
+            ><span>Where</span>
+            <div>
+              <i class="bi bi-geo-alt"></i
+              ><input formControlName="location" placeholder="City or destination" /></div
+          ></label>
+          <label class="search-field"
+            ><span>{{ intent() === 'stays' ? 'Check-in' : 'Date' }}</span>
+            <div><i class="bi bi-calendar3"></i><input type="date" formControlName="start" /></div
+          ></label>
+          @if (intent() === 'stays') {
+            <label class="search-field"
+              ><span>Check-out</span>
+              <div><i class="bi bi-calendar3"></i><input type="date" formControlName="end" /></div
+            ></label>
+          }
+          @if (intent() !== 'events') {
+            <label class="search-field guests"
+              ><span>Guests</span>
+              <div>
+                <i class="bi bi-people"></i
+                ><input type="number" min="1" formControlName="guests" /></div
+            ></label>
+          }
+          <button class="search-submit" type="submit">
+            <i class="bi bi-search"></i><span>Search</span>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    @if (loading()) {
+      <section class="market-section market-container">
+        <div class="section-head">
+          <div>
+            <span class="skeleton" style="width: 100px"></span
+            ><span class="skeleton mt-2" style="width: 280px; height: 24px"></span>
+          </div>
+        </div>
+        <div class="market-grid">
+          @for (n of [1, 2, 3, 4]; track n) {
+            <div class="market-skeleton"><span></span><i></i><i></i></div>
+          }
+        </div>
+      </section>
+    } @else if (error()) {
+      <section class="market-section market-container error-panel">
+        <i class="bi bi-cloud-slash"></i>
+        <h2>We couldn’t load places right now.</h2>
+        <p>Please check your connection and try again.</p>
+        <button (click)="load()">Try again</button>
+      </section>
+    } @else if (data(); as home) {
+      <section class="market-section market-container categories-section">
+        <div class="section-head">
+          <div>
+            <span class="section-kicker">START EXPLORING</span>
+            <h2>What are you looking for?</h2>
+          </div>
+          @if (home.categories.length > 1) {
+            <div class="carousel-controls" aria-label="Categories carousel">
+              <button
+                type="button"
+                aria-label="Show previous categories"
+                (click)="scrollCategories(-1)"
+              >
+                <i class="bi bi-arrow-left"></i>
+              </button>
+              <button type="button" aria-label="Show next categories" (click)="scrollCategories(1)">
+                <i class="bi bi-arrow-right"></i>
+              </button>
+            </div>
+          }
+        </div>
+        <div #categoryCarousel class="category-row">
+          @for (category of home.categories.slice(0, 8); track category.key) {
+            <button (click)="searchCategory(category.key, category.intent)">
+              <span><i class="bi {{ icon(category.key) }}"></i></span
+              ><strong>{{ category.name }}</strong
+              ><small>{{ category.count }} {{ category.count === 1 ? 'place' : 'places' }}</small>
+            </button>
+          }
+        </div>
+      </section>
+
+      @if (home.featuredTenants.length) {
+        <section class="market-section market-container featured-section">
+          <div class="section-head">
+            <div>
+              <span class="section-kicker">HANDPICKED</span>
+              <h2>Featured on Indawo</h2>
+              <p>Trusted local organisations ready to welcome you.</p>
+            </div>
+            <div class="featured-actions">
+              <a routerLink="/search" [queryParams]="{ intent: 'venues' }"
+                >Explore all <i class="bi bi-arrow-right"></i
+              ></a>
+              @if (home.featuredTenants.length > 1) {
+                <div class="carousel-controls" aria-label="Featured organisations carousel">
+                  <button
+                    type="button"
+                    aria-label="Show previous featured organisations"
+                    (click)="scrollFeatured(-1)"
+                  >
+                    <i class="bi bi-arrow-left"></i>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Show next featured organisations"
+                    (click)="scrollFeatured(1)"
+                  >
+                    <i class="bi bi-arrow-right"></i>
+                  </button>
+                </div>
+              }
+            </div>
+          </div>
+          <div #featuredCarousel class="featured-carousel">
+            @for (tenant of home.featuredTenants; track tenant.id) {
+              <app-market-tenant-card [tenant]="tenant" />
+            }
+          </div>
+        </section>
+      }
+
+      @if (home.featuredResources.length) {
+        <section class="market-section soft-section gathering-section">
+          <div class="market-container">
+            <div class="section-head">
+              <div>
+                <span class="section-kicker">MEET & CELEBRATE</span>
+                <h2>Popular places to gather</h2>
+                <p>From focused meetings to milestone celebrations.</p>
+              </div>
+              <div class="featured-actions">
+                <a routerLink="/search" [queryParams]="{ intent: 'venues' }"
+                  >View venues <i class="bi bi-arrow-right"></i
+                ></a>
+                @if (home.featuredResources.length > 1) {
+                  <div class="carousel-controls" aria-label="Popular gathering places carousel">
+                    <button
+                      type="button"
+                      aria-label="Show previous gathering places"
+                      (click)="scrollGatherings(-1)"
+                    >
+                      <i class="bi bi-arrow-left"></i>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Show next gathering places"
+                      (click)="scrollGatherings(1)"
+                    >
+                      <i class="bi bi-arrow-right"></i>
+                    </button>
+                  </div>
+                }
+              </div>
+            </div>
+            <div #gatheringCarousel class="gathering-carousel">
+              @for (resource of home.featuredResources.slice(0, 8); track resource.id) {
+                <app-market-resource-card [resource]="resource" />
+              }
+            </div>
+          </div>
+        </section>
+      }
+
+      <div class="market-container">
+        <app-advert-slot [adverts]="home.adverts['HOME_MID_BANNER'] || []" />
+      </div>
+
+      @if (home.popularStays.length) {
+        <section class="market-section market-container stay-section">
+          <div class="section-head">
+            <div>
+              <span class="section-kicker">REST EASY</span>
+              <h2>Places to stay</h2>
+              <p>Comfortable rooms and welcoming stays across Lesotho.</p>
+            </div>
+            <div class="featured-actions">
+              <a routerLink="/search" [queryParams]="{ intent: 'stays' }"
+                >Find a stay <i class="bi bi-arrow-right"></i
+              ></a>
+              @if (home.popularStays.length > 1) {
+                <div class="carousel-controls" aria-label="Places to stay carousel">
+                  <button
+                    type="button"
+                    aria-label="Show previous places to stay"
+                    (click)="scrollStays(-1)"
+                  >
+                    <i class="bi bi-arrow-left"></i>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Show next places to stay"
+                    (click)="scrollStays(1)"
+                  >
+                    <i class="bi bi-arrow-right"></i>
+                  </button>
+                </div>
+              }
+            </div>
+          </div>
+          <div #stayCarousel class="gathering-carousel">
+            @for (resource of home.popularStays.slice(0, 8); track resource.id) {
+              <app-market-resource-card [resource]="resource" />
+            }
+          </div>
+        </section>
+      }
+
+      @if (home.upcomingEvents.length) {
+        <section class="market-section market-container">
+          <div class="section-head">
+            <div>
+              <span class="section-kicker">WHAT'S ON</span>
+              <h2>Upcoming events</h2>
+              <p>Conferences, workshops and celebrations you can book tickets for.</p>
+            </div>
+            <div class="featured-actions"><a routerLink="/search" [queryParams]="{ intent: 'events' }">All events <i class="bi bi-arrow-right"></i></a></div>
+          </div>
+          <div class="row g-3">
+            @for (event of home.upcomingEvents.slice(0, 4); track event.id) {
+              <div class="col-sm-6 col-lg-3"><app-event-card [event]="event" /></div>
+            }
+          </div>
+        </section>
+      }
+
+      @if (home.promotedListings.length) {
+        <section class="market-section market-container">
+          <div class="section-head"><div><span class="section-kicker">SPONSORED</span><h2>Promoted listings</h2></div></div>
+          <div class="row g-3">
+            @for (resource of home.promotedListings.slice(0, 4); track resource.id) {
+              <div class="col-sm-6 col-lg-3"><app-market-resource-card [resource]="resource" /></div>
+            }
+          </div>
+        </section>
+      }
+
+      @if (home.locations.length) {
+        <section class="market-section location-section">
+          <div class="market-container">
+            <div class="section-head">
+              <div>
+                <span class="section-kicker">GO SOMEWHERE</span>
+                <h2>Explore by location</h2>
+              </div>
+              @if (home.locations.length > 6) {
+                <button
+                  class="locations-toggle"
+                  type="button"
+                  [attr.aria-expanded]="showAllLocations()"
+                  (click)="toggleLocations()"
+                >
+                  {{ showAllLocations() ? 'Show fewer' : 'View all locations' }}
+                  <i
+                    class="bi"
+                    [class.bi-chevron-up]="showAllLocations()"
+                    [class.bi-chevron-down]="!showAllLocations()"
+                  ></i>
+                </button>
+              }
+            </div>
+            <div class="location-grid">
+              @for (
+                location of showAllLocations() ? home.locations : home.locations.slice(0, 6);
+                track location.name;
+                let index = $index
+              ) {
+                <button (click)="searchLocation(location.name)" [class.featured]="index === 0">
+                  <i class="bi bi-geo-alt"></i
+                  ><span
+                    ><strong>{{ location.name }}</strong
+                    ><small
+                      >{{ location.count }} bookable
+                      {{ location.count === 1 ? 'place' : 'places' }}</small
+                    ></span
+                  ><i class="bi bi-arrow-up-right"></i>
+                </button>
+              }
+            </div>
+          </div>
+        </section>
+      }
+
+      <section id="how-it-works" class="market-section market-container how-section">
+        <div class="section-head centered">
+          <div>
+            <span class="section-kicker">SIMPLE BY DESIGN</span>
+            <h2>From discovery to booking</h2>
+          </div>
+        </div>
+        <div class="steps">
+          <article>
+            <span>01</span><i class="bi bi-compass"></i>
+            <h3>Discover</h3>
+            <p>Find stays and spaces that match your moment.</p>
+          </article>
+          <article>
+            <span>02</span><i class="bi bi-sliders"></i>
+            <h3>Compare</h3>
+            <p>Review facilities, live availability and transparent prices.</p>
+          </article>
+          <article>
+            <span>03</span><i class="bi bi-calendar2-check"></i>
+            <h3>Book</h3>
+            <p>Reserve directly with the organisation through Indawo.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="trust-section">
+        <div class="market-container">
+          <div>
+            <span class="section-kicker light">WHY INDAWO</span>
+            <h2>Local places.<br />One simple experience.</h2>
+          </div>
+          <div class="trust-grid">
+            <span><i class="bi bi-calendar-check"></i>Live availability</span
+            ><span><i class="bi bi-tags"></i>Transparent pricing</span
+            ><span><i class="bi bi-shop"></i>Local businesses</span
+            ><span><i class="bi bi-shield-check"></i>Direct booking</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="market-section market-container organisation-cta">
+        <div>
+          <span class="section-kicker">FOR ORGANISATIONS</span>
+          <h2>Your place deserves to be discovered.</h2>
+          <p>
+            Accept bookings, manage resources and grow your business from one platform built for
+            hospitality and venues.
+          </p>
+          <div>
+            <a class="cta-primary" routerLink="/register">List your business</a
+            ><a class="cta-secondary" routerLink="/login">Organisation login</a>
+          </div>
+        </div>
+        <div class="cta-art">
+          <i class="bi bi-buildings"></i><span>Manage</span><span>Book</span><span>Grow</span>
+        </div>
+      </section>
+    }
+  </main>
+  <app-public-footer />
+</div>

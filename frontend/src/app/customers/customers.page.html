@@ -1,0 +1,37 @@
+<app-page-header title="Customers" subtitle="Keep customer and organisation details in one place.">
+  @if (canCreate) { <button class="btn btn-primary btn-icon" (click)="open()"><i class="bi bi-person-plus"></i>Add customer</button> }
+</app-page-header>
+
+<div class="card border-0">
+  <div class="card-header border-bottom d-flex flex-wrap gap-2">
+    <div class="input-group input-group-sm" style="max-width: 320px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span><input class="form-control" type="search" placeholder="Search customers" (input)="onSearch($any($event.target).value)" /></div>
+    <select #type class="form-select form-select-sm" style="max-width: 170px" (change)="filter(type.value, status.value)"><option value="">All customer types</option><option value="individual">Individual</option><option value="company">Company</option><option value="government">Government</option><option value="ngo">NGO</option><option value="institution">Institution</option></select>
+    <select #status class="form-select form-select-sm" style="max-width: 140px" (change)="filter(type.value, status.value)"><option value="">All statuses</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="blocked">Blocked</option></select>
+  </div>
+  @if (loading()) { <app-table-skeleton [rows]="6" [cols]="5" /> }
+  @else if (!items().length) { <app-empty-state icon="bi-person-vcard" title="No customers found" description="Add your first individual or organisation customer." /> }
+  @else {
+    <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Customer</th><th>Type</th><th>Contact</th><th>Location</th><th>Status</th></tr></thead><tbody>
+      @for (customer of items(); track customer.id) {
+        <tr (click)="open(customer)"><td><div class="fw-medium">{{ customer.display_name }}</div><small class="text-muted-2">{{ customer.customer_number }}@if (customer.organisation_name && customer.name) { · {{ customer.name }} }</small></td><td class="text-capitalize">{{ customer.type }}</td><td><div>{{ customer.email || '—' }}</div><small class="text-muted-2">{{ customer.phone || '' }}</small></td><td>{{ customer.address?.city || '—' }}</td><td><app-status-badge [status]="customer.status" /></td></tr>
+      }
+    </tbody></table></div>
+  }
+  <app-pagination [pagination]="pagination()" (pageChange)="goToPage($event)" />
+</div>
+
+<app-drawer [open]="drawerOpen()" [title]="editing() ? 'Edit customer' : 'Add customer'" width="680px" (closed)="drawerOpen.set(false)">
+  <form [formGroup]="form" id="customer-form" (ngSubmit)="save()" novalidate>
+    <div class="small-caps mb-2">Identity</div><div class="row g-3 mb-4">
+      <div class="col-sm-5"><label class="form-label">Customer type</label><select class="form-select" formControlName="type"><option value="individual">Individual</option><option value="company">Company</option><option value="government">Government</option><option value="ngo">NGO</option><option value="institution">Institution</option></select></div>
+      <div class="col-sm-7"><label class="form-label">{{ form.controls.type.value === 'individual' ? 'Full name' : 'Contact person' }}</label><input class="form-control" formControlName="name" /><app-field-error [control]="form.controls.name" label="Name" /></div>
+      @if (form.controls.type.value !== 'individual') { <div class="col-12"><label class="form-label">Organisation name</label><input class="form-control" formControlName="organisation_name" /></div> }
+      @if (form.controls.type.value === 'individual') { <div class="col-12"><label class="form-label">Identity / passport number</label><input class="form-control" formControlName="id_number" /></div> }
+      @else { <div class="col-sm-6"><label class="form-label">Registration number</label><input class="form-control" formControlName="registration_number" /></div><div class="col-sm-6"><label class="form-label">Tax number</label><input class="form-control" formControlName="tax_number" /></div> }
+    </div>
+    <div class="small-caps mb-2">Contact</div><div class="row g-3 mb-4"><div class="col-sm-6"><label class="form-label">Email</label><input type="email" class="form-control" formControlName="email" /><app-field-error [control]="form.controls.email" label="Email" /></div><div class="col-sm-6"><label class="form-label">Phone</label><input class="form-control" formControlName="phone" /></div><div class="col-sm-6"><label class="form-label">Alternate phone</label><input class="form-control" formControlName="alternate_phone" /></div></div>
+    <div class="small-caps mb-2">Address</div><div class="row g-3 mb-4"><div class="col-12"><label class="form-label">Address line 1</label><input class="form-control" formControlName="address_line1" /></div><div class="col-12"><label class="form-label">Address line 2</label><input class="form-control" formControlName="address_line2" /></div><div class="col-sm-6"><label class="form-label">City</label><input class="form-control" formControlName="city" /></div><div class="col-sm-6"><label class="form-label">Region</label><input class="form-control" formControlName="region" /></div><div class="col-sm-6"><label class="form-label">Postal code</label><input class="form-control" formControlName="postal_code" /></div><div class="col-sm-6"><label class="form-label">Country code</label><input class="form-control text-uppercase" maxlength="2" formControlName="country" /></div></div>
+    <div class="row g-3"><div class="col-sm-6"><label class="form-label">Status</label><select class="form-select" formControlName="status"><option value="active">Active</option><option value="inactive">Inactive</option><option value="blocked">Blocked</option></select></div><div class="col-sm-6"><label class="form-label">Source</label><select class="form-select" formControlName="source"><option value="internal">Internal</option><option value="walk_in">Walk-in</option><option value="phone">Phone</option><option value="public_booking_page">Public booking page</option><option value="marketplace">Marketplace</option><option value="api">API</option></select></div><div class="col-12"><label class="form-label">Notes</label><textarea class="form-control" rows="4" formControlName="notes"></textarea></div></div>
+  </form>
+  <div drawer-footer class="d-flex gap-2 w-100">@if (editing(); as customer) { @if (canDelete) { <button class="btn btn-outline-danger me-auto" (click)="remove(customer)">Delete</button> } }<button class="btn btn-light" (click)="drawerOpen.set(false)">Cancel</button><button class="btn btn-primary" form="customer-form" [disabled]="saving()">@if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }Save</button></div>
+</app-drawer>

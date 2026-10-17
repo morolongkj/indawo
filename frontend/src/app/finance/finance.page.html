@@ -1,0 +1,172 @@
+<app-page-header title="Finance" subtitle="Quotations, invoices, deposits and balances.">
+  @if (tab() === 'quotations' && canQuote) {
+    <button class="btn btn-primary btn-icon" (click)="newQuote()"><i class="bi bi-plus-lg"></i>New quotation</button>
+  }
+  @if (tab() === 'invoices' && canInvoice) {
+    <button class="btn btn-primary btn-icon" (click)="newInvoice()"><i class="bi bi-plus-lg"></i>New invoice</button>
+  }
+</app-page-header>
+
+@if (summary(); as s) {
+  <section class="in-metrics">
+    <article><span>Outstanding</span><strong>{{ s.currency }} {{ s.outstanding | number: '1.2-2' }}</strong></article>
+    <article><span>Overdue ({{ s.overdue_count }})</span><strong [class.text-danger]="s.overdue > 0">{{ s.currency }} {{ s.overdue | number: '1.2-2' }}</strong></article>
+    <article><span>Invoiced this month</span><strong>{{ s.currency }} {{ s.issued_this_month | number: '1.2-2' }}</strong></article>
+    <article><span>Open quotations ({{ s.open_quotations }})</span><strong>{{ s.currency }} {{ s.open_quotation_value | number: '1.2-2' }}</strong></article>
+  </section>
+}
+
+<nav class="in-tabs" aria-label="Finance sections">
+  <button [class.active]="tab() === 'quotations'" (click)="setTab('quotations')"><i class="bi bi-file-earmark-text"></i>Quotations</button>
+  <button [class.active]="tab() === 'invoices'" (click)="setTab('invoices')"><i class="bi bi-receipt"></i>Invoices</button>
+  @if (modules.isEnabled('payments') && permissions.can('payment.view')) {
+    <a routerLink="/finance/payments"><i class="bi bi-credit-card-2-front"></i>Payments</a>
+  }
+</nav>
+
+<div class="card border-0">
+  <div class="card-header border-bottom d-flex flex-wrap gap-2">
+    <div class="input-group input-group-sm" style="max-width: 320px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      <input class="form-control" type="search" [placeholder]="tab() === 'quotations' ? 'Search number or title' : 'Search invoice number'" (input)="onSearch($any($event.target).value)" /></div>
+    <select #st class="form-select form-select-sm" style="max-width: 190px" (change)="filter(st.value)" aria-label="Status">
+      <option value="">All statuses</option>
+      @if (tab() === 'quotations') {
+        @for (s of ['draft', 'sent', 'viewed', 'accepted', 'rejected', 'expired', 'converted', 'cancelled']; track s) { <option [value]="s">{{ s }}</option> }
+      } @else {
+        @for (s of ['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled', 'refunded']; track s) { <option [value]="s">{{ s.replace('_', ' ') }}</option> }
+      }
+    </select>
+  </div>
+
+  @if (loading()) {
+    <app-table-skeleton [rows]="6" [cols]="5" />
+  } @else if (tab() === 'quotations') {
+    @if (!quotations().length) { <app-empty-state icon="bi-file-earmark-text" title="No quotations" message="Create a quotation, or build one from a booking." /> }
+    @else {
+      <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Quotation</th><th>Customer</th><th class="in-hide-mobile">Valid until</th><th class="text-end">Total</th><th>Status</th></tr></thead><tbody>
+        @for (q of quotations(); track q.id) {
+          <tr (click)="openQuote(q)"><td><strong class="d-block">{{ q.title }}</strong><small class="text-muted-2">{{ q.quotation_number }} · v{{ q.current_version }}</small></td>
+            <td>{{ q.customer?.display_name ?? '—' }}</td><td class="in-hide-mobile" [class.text-danger]="q.is_expired">{{ q.valid_until ?? '—' }}</td>
+            <td class="text-end text-nowrap">{{ q.currency }} {{ q.total | number: '1.2-2' }}</td><td><app-status-badge [status]="q.is_expired ? 'expired' : q.status" /></td></tr>
+        }
+      </tbody></table></div>
+    }
+  } @else {
+    @if (!invoices().length) { <app-empty-state icon="bi-receipt" title="No invoices" message="Invoices are created from bookings, accepted quotations, ticket orders or manually." /> }
+    @else {
+      <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Invoice</th><th>Customer</th><th class="in-hide-mobile">Due</th><th class="text-end">Total</th><th class="text-end">Balance</th><th>Status</th></tr></thead><tbody>
+        @for (i of invoices(); track i.id) {
+          <tr (click)="openInvoice(i.id)"><td><strong>{{ i.invoice_number ?? 'Draft' }}</strong><small class="d-block text-muted-2 text-capitalize">{{ (i.source_type ?? 'manual').replace('_', ' ') }}</small></td>
+            <td>{{ i.customer?.display_name ?? '—' }}</td><td class="in-hide-mobile">{{ i.due_date ?? '—' }}</td>
+            <td class="text-end text-nowrap">{{ i.currency }} {{ i.total | number: '1.2-2' }}</td><td class="text-end text-nowrap">{{ i.balance_due | number: '1.2-2' }}</td>
+            <td><app-status-badge [status]="i.status" /></td></tr>
+        }
+      </tbody></table></div>
+    }
+  }
+  <app-pagination [pagination]="pagination()" (pageChange)="goTo($event)" />
+</div>
+
+<!-- Quotation drawer -->
+<app-drawer [open]="quoteOpen()" [title]="quote() ? quote()!.quotation_number + ' · v' + quote()!.current_version : 'New quotation'" width="900px" (closed)="quoteOpen.set(false)">
+  @if (quote(); as q) {
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <app-status-badge [status]="q.status" />
+      @if (q.booking_id) { <a class="small" [routerLink]="['/bookings']">Linked booking</a> }
+      @if (q.accepted_by) { <span class="small text-muted-2">Accepted by {{ q.accepted_by }}</span> }
+      @if (q.rejection_reason) { <span class="small text-danger">Declined: {{ q.rejection_reason }}</span> }
+    </div>
+  }
+  <div class="row g-3 mb-3">
+    <div class="col-md-6"><label class="form-label">Customer</label>
+      @if (quote()) { <input class="form-control" [value]="quote()!.customer?.display_name ?? ''" disabled /> }
+      @else {
+        <input class="form-control form-control-sm mb-1" placeholder="Search customers…" (input)="findCustomers($any($event.target).value)" aria-label="Search customers" />
+        <select class="form-select" [(ngModel)]="draft.customer_id" aria-label="Customer"><option value="" disabled>Select customer</option>@for (c of customers(); track c.id) { <option [value]="c.id">{{ c.display_name }} · {{ c.customer_number }}</option> }</select>
+      }
+    </div>
+    <div class="col-md-6"><label class="form-label">Valid until</label><input type="date" class="form-control" [(ngModel)]="draft.valid_until" [disabled]="!quoteEditable()" /></div>
+    <div class="col-12"><label class="form-label">Title</label><input class="form-control" [(ngModel)]="draft.title" [disabled]="!quoteEditable()" placeholder="e.g. Leadership Conference 2026" /></div>
+  </div>
+  <app-line-editor [(lines)]="lines" [readonly]="!quoteEditable()" [currency]="quote()?.currency ?? 'LSL'" [defaultTaxRate]="settings()?.default_tax_rate ?? 0" [inclusive]="settings()?.prices_include_tax ?? false" />
+  <div class="row g-3 mt-1">
+    <div class="col-md-6"><label class="form-label">Notes to customer</label><textarea class="form-control" rows="3" [(ngModel)]="draft.notes" [disabled]="!quoteEditable()"></textarea></div>
+    <div class="col-md-6"><label class="form-label">Terms</label><textarea class="form-control" rows="3" [(ngModel)]="draft.terms" [disabled]="!quoteEditable()"></textarea></div>
+  </div>
+  @if (quote()?.versions?.length) {
+    <div class="in-section-title">Version history</div>
+    <ul class="list-group small">@for (v of quote()!.versions!; track v.id) { <li class="list-group-item d-flex justify-content-between"><span>v{{ v.version }} · sent {{ v.created_at.slice(0, 10) }}@if (v.change_note) { · {{ v.change_note }} }</span><strong>{{ v.total | number: '1.2-2' }}</strong></li> }</ul>
+  }
+  <div drawer-footer class="d-flex flex-wrap gap-2 w-100 justify-content-end">
+    @if (quote(); as q) {
+      <button class="btn btn-outline-secondary btn-icon" (click)="quotePdf()"><i class="bi bi-file-pdf"></i>PDF</button>
+      @if (canQuote) {
+        @if (q.status === 'draft') { <button class="btn btn-outline-danger" [disabled]="busy()" (click)="quoteAction('cancel')">Cancel</button><button class="btn btn-outline-primary" [disabled]="busy()" (click)="saveQuote()">Save</button><button class="btn btn-primary" [disabled]="busy()" (click)="quoteAction('send')">Send</button> }
+        @if (['sent', 'viewed'].includes(q.status)) { <button class="btn btn-outline-secondary" [disabled]="busy()" (click)="quoteAction('revise')">Revise</button><button class="btn btn-outline-danger" [disabled]="busy()" (click)="quoteAction('reject')">Declined</button><button class="btn btn-success" [disabled]="busy()" (click)="quoteAction('accept')">Accepted</button> }
+        @if (['rejected', 'expired'].includes(q.status)) { <button class="btn btn-outline-primary" [disabled]="busy()" (click)="quoteAction('revise')">Revise as new version</button> }
+        @if (q.status === 'accepted' && canInvoice) { <button class="btn btn-primary" [disabled]="busy()" (click)="convert('invoice')">Convert to invoice</button> }
+        @if (['accepted', 'converted'].includes(q.status) && !q.booking_id) { <button class="btn btn-outline-primary" [disabled]="busy()" (click)="convert('booking')">Create booking</button> }
+      }
+      @if (q.invoice_id) { <button class="btn btn-outline-primary" (click)="openInvoice(q.invoice_id)">Open invoice</button> }
+    } @else {
+      <button class="btn btn-light" (click)="quoteOpen.set(false)">Close</button>
+      <button class="btn btn-primary" [disabled]="busy() || !draft.customer_id || !lines().length" (click)="saveQuote()">Create draft</button>
+    }
+  </div>
+</app-drawer>
+
+<!-- Invoice drawer -->
+<app-drawer [open]="invoiceOpen()" [title]="invoice() ? (invoice()!.invoice_number ?? 'Draft invoice') : 'New invoice'" width="900px" (closed)="invoiceOpen.set(false)">
+  @if (invoice(); as i) {
+    <section class="in-metrics">
+      <article><span>Total</span><strong>{{ i.currency }} {{ i.total | number: '1.2-2' }}</strong></article>
+      <article><span>Paid</span><strong>{{ i.amount_paid - i.amount_refunded | number: '1.2-2' }}</strong></article>
+      <article><span>Balance due</span><strong [class.text-danger]="i.status === 'overdue'">{{ i.balance_due | number: '1.2-2' }}</strong></article>
+      @if (i.deposit_amount > 0) { <article><span>Deposit {{ i.deposit_paid ? '(paid)' : '' }}</span><strong>{{ i.deposit_amount | number: '1.2-2' }}</strong></article> }
+    </section>
+    <div class="d-flex gap-2 align-items-center mb-3"><app-status-badge [status]="i.status" /><span class="small text-muted-2">{{ i.customer?.display_name }} · due {{ i.due_date ?? '—' }}</span></div>
+  } @else {
+    <div class="row g-3 mb-3">
+      <div class="col-md-8"><label class="form-label">Customer</label>
+        <input class="form-control form-control-sm mb-1" placeholder="Search customers…" (input)="findCustomers($any($event.target).value)" aria-label="Search customers" />
+        <select class="form-select" [(ngModel)]="draft.customer_id" aria-label="Customer"><option value="" disabled>Select customer</option>@for (c of customers(); track c.id) { <option [value]="c.id">{{ c.display_name }}</option> }</select></div>
+      <div class="col-md-4"><label class="form-label">Due date</label><input type="date" class="form-control" [(ngModel)]="draft.due_date" /></div>
+    </div>
+  }
+  <app-line-editor [(lines)]="lines" [readonly]="!invoiceEditable()" [currency]="invoice()?.currency ?? 'LSL'" [defaultTaxRate]="settings()?.default_tax_rate ?? 0" [inclusive]="settings()?.prices_include_tax ?? false" />
+
+  @if (invoice(); as i) {
+    @if (canRecordPayment() && ['issued', 'partially_paid', 'overdue'].includes(i.status)) {
+      <div class="in-section-title">Record a payment</div>
+      <div class="row g-2 align-items-end">
+        <div class="col-sm-4"><label class="form-label">Method</label><select class="form-select" [(ngModel)]="payment.provider">@for (m of methods(); track m.key) { <option [value]="m.key">{{ m.label }}</option> }</select></div>
+        <div class="col-sm-3"><label class="form-label">Amount</label><input type="number" min="0.01" step="0.01" class="form-control" [(ngModel)]="payment.amount" /></div>
+        <div class="col-sm-3"><label class="form-label">Reference</label><input class="form-control" [(ngModel)]="payment.external_reference" placeholder="EFT / slip no." /></div>
+        <div class="col-sm-2"><button class="btn btn-success w-100" [disabled]="busy() || payment.amount <= 0" (click)="recordPayment()">Record</button></div>
+      </div>
+    }
+    @if (canRefund && !['draft', 'cancelled', 'refunded'].includes(i.status)) {
+      <div class="in-section-title">Credit note</div>
+      <div class="row g-2 align-items-end">
+        <div class="col-sm-3"><label class="form-label">Amount</label><input type="number" min="0.01" step="0.01" class="form-control" [(ngModel)]="credit.amount" /></div>
+        <div class="col-sm-7"><label class="form-label">Reason</label><input class="form-control" [(ngModel)]="credit.reason" placeholder="e.g. Late setup discount" /></div>
+        <div class="col-sm-2"><button class="btn btn-outline-primary w-100" [disabled]="busy() || credit.amount <= 0" (click)="issueCredit()">Issue</button></div>
+      </div>
+    }
+    @if (i.credit_notes?.length) {
+      <div class="in-section-title">Credit notes</div>
+      <ul class="list-group small">@for (c of i.credit_notes!; track c.id) { <li class="list-group-item d-flex justify-content-between"><span>{{ c.credit_note_number }} · {{ c.reason }}</span><strong>{{ c.amount | number: '1.2-2' }}</strong></li> }</ul>
+    }
+  }
+  <div drawer-footer class="d-flex flex-wrap gap-2 w-100 justify-content-end">
+    @if (invoice(); as i) {
+      @if (i.invoice_number) { <button class="btn btn-outline-secondary btn-icon" (click)="invoicePdf()"><i class="bi bi-file-pdf"></i>PDF</button> }
+      @if (i.status === 'draft' && canInvoice) { <button class="btn btn-outline-primary" [disabled]="busy()" (click)="saveInvoice()">Save</button> }
+      @if (i.status === 'draft' && canManageInvoices) { <button class="btn btn-primary" [disabled]="busy()" (click)="issue()">Issue invoice</button> }
+      @if (!['cancelled', 'refunded', 'paid'].includes(i.status) && canManageInvoices) { <button class="btn btn-outline-danger" [disabled]="busy()" (click)="cancelInvoice()">Cancel</button> }
+    } @else {
+      <button class="btn btn-light" (click)="invoiceOpen.set(false)">Close</button>
+      <button class="btn btn-primary" [disabled]="busy() || !draft.customer_id || !lines().length" (click)="saveInvoice()">Create draft</button>
+    }
+  </div>
+</app-drawer>

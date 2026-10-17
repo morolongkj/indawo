@@ -1,0 +1,606 @@
+<app-page-header
+  title="Accommodation"
+  subtitle="Night stays, room inventory and front-desk operations."
+>
+  @if (canManage) {
+    <button class="btn btn-outline-primary" (click)="open('room-type')">
+      <i class="bi bi-plus-lg"></i> Room type</button
+    ><button class="btn btn-primary" (click)="open('room')">
+      <i class="bi bi-door-open"></i> Add room
+    </button>
+  }
+</app-page-header>
+<nav class="accom-tabs" aria-label="Accommodation sections">
+  @for (
+    t of [
+      ['overview', 'Overview'],
+      ['rooms', 'Room board'],
+      ['rates', 'Rates'],
+      ['availability', 'Availability'],
+      ['stays', 'Reservations'],
+    ];
+    track t[0]
+  ) {
+    <button [class.active]="tab() === t[0]" (click)="setTab($any(t[0]))">{{ t[1] }}</button>
+  }
+</nav>
+@if (loading()) {
+  <div class="accom-loading"><span></span><span></span><span></span></div>
+}
+@if (tab() === 'overview' && dashboard(); as d) {
+  <section class="metric-grid">
+    <article>
+      <i class="bi bi-box-arrow-in-right"></i><span>Today's check-ins</span
+      ><strong>{{ d.check_ins }}</strong>
+    </article>
+    <article>
+      <i class="bi bi-box-arrow-right"></i><span>Today's check-outs</span
+      ><strong>{{ d.check_outs }}</strong>
+    </article>
+    <article>
+      <i class="bi bi-moon-stars"></i><span>Occupied</span><strong>{{ d.occupied }}</strong>
+    </article>
+    <article>
+      <i class="bi bi-door-open"></i><span>Available</span><strong>{{ d.available }}</strong>
+    </article>
+    <article>
+      <i class="bi bi-calendar-check"></i><span>Reserved</span><strong>{{ d.reserved }}</strong>
+    </article>
+    <article>
+      <i class="bi bi-tools"></i><span>Out of service</span><strong>{{ d.out_of_service }}</strong>
+    </article>
+  </section>
+  <section class="card mt-4">
+    <div class="card-header d-flex">
+      <strong>Upcoming stays</strong
+      ><button class="btn btn-sm btn-link ms-auto" (click)="setTab('stays')">View all</button>
+    </div>
+    <div class="list-group list-group-flush">
+      @for (s of stays().slice(0, 6); track s.id) {
+        <button
+          class="list-group-item list-group-item-action d-flex align-items-center"
+          (click)="openStay(s)"
+        >
+          <div>
+            <strong>{{ s.customer.name }}</strong>
+            <div class="small text-muted-2">
+              {{ s.booking.booking_number }} · {{ s.check_in_date | date: 'mediumDate' }} →
+              {{ s.check_out_date | date: 'mediumDate' }}
+            </div>
+          </div>
+          <app-status-badge class="ms-auto" [status]="s.status" />
+        </button>
+      } @empty {
+        <div class="p-4 text-center text-muted-2">No upcoming stays.</div>
+      }
+    </div>
+  </section>
+}
+@if (tab() === 'rooms') {
+  <div class="section-tools">
+    <div>
+      <h2>Room board</h2>
+      <p>Operational status is separate from Housekeeping cleanliness and readiness.</p>
+    </div>
+  </div>
+  <div class="room-board">
+    @for (room of rooms(); track room.id) {
+      <article [class]="'room-' + room.status">
+        <div>
+          <span>{{ room.room_type.name }}</span
+          ><strong>{{ room.room_number }}</strong
+          ><small>
+            @if (room.floor) {
+              Floor {{ room.floor }}
+            } @else {
+              Unassigned floor
+            }
+          </small>
+        </div>
+        <select [value]="room.status" (change)="changeRoom(room, $any($event.target).value)">
+          <option value="available">Available</option>
+          <option value="reserved">Reserved</option>
+          <option value="occupied">Occupied</option>
+          <option value="maintenance">Maintenance</option>
+          <option value="out_of_service">Out of service</option>
+        </select>
+      </article>
+    } @empty {
+      <div class="empty-accom">
+        <i class="bi bi-door-open"></i>
+        <h3>No rooms yet</h3>
+        <p>Create a room type, then add physical rooms.</p>
+      </div>
+    }
+  </div>
+}
+@if (tab() === 'rates') {
+  <div class="section-tools">
+    <div>
+      <h2>Rate plans & nightly rates</h2>
+      <p>Promotional rates override seasonal, weekday and base pricing.</p>
+    </div>
+    <div>
+      <button class="btn btn-outline-primary me-2" (click)="open('plan')">New plan</button
+      ><button
+        class="btn btn-primary"
+        (click)="open('rate')"
+        [disabled]="!plans().length || !roomTypes().length"
+      >
+        New rate
+      </button>
+    </div>
+  </div>
+  <div class="row g-3">
+    <div class="col-lg-5">
+      <div class="card h-100">
+        <div class="card-header">Rate plans</div>
+        <div class="list-group list-group-flush">
+          @for (p of plans(); track p.id) {
+            <div class="list-group-item">
+              <strong>{{ p.name }}</strong
+              ><span class="badge bg-light text-dark ms-2">{{
+                p.meal_plan.replace('_', ' ')
+              }}</span>
+              <div class="small text-muted-2">
+                {{ p.refundable ? 'Refundable' : 'Non-refundable' }}
+              </div>
+            </div>
+          } @empty {
+            <div class="p-4 text-muted-2">No rate plans.</div>
+          }
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-7">
+      <div class="card h-100">
+        <div class="card-header">Configured rates</div>
+        <div class="table-responsive">
+          <table class="table mb-0">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Room type</th>
+                <th>Dates</th>
+                <th class="text-end">Nightly</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of rates(); track r.id) {
+                <tr>
+                  <td>
+                    {{ r.name }}
+                    <div class="small text-muted-2">{{ r.rate_kind }}</div>
+                  </td>
+                  <td>{{ typeName(r.room_type_id) }}</td>
+                  <td>{{ r.start_date || 'Any' }} – {{ r.end_date || 'Any' }}</td>
+                  <td class="text-end fw-semibold">
+                    {{ r.amount | currency: typeCurrency(r.room_type_id) : 'symbol-narrow' }}
+                  </td>
+                </tr>
+              } @empty {
+                <tr>
+                  <td colspan="4" class="text-center py-4 text-muted-2">
+                    Base room rates apply until overrides are created.
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+}
+@if (tab() === 'availability') {
+  <section class="search-card">
+    <div>
+      <h2>Find available rooms</h2>
+      <p>Pricing and inventory are recalculated by the server.</p>
+    </div>
+    <form [formGroup]="searchForm" (ngSubmit)="search()">
+      <label
+        >Branch<select formControlName="branch_id">
+          <option value="">All accessible branches</option>
+          @for (b of branches(); track b.id) {
+            <option [value]="b.id">{{ b.name }}</option>
+          }
+        </select></label
+      ><label>Check-in<input type="date" formControlName="check_in" /></label
+      ><label>Check-out<input type="date" formControlName="check_out" /></label
+      ><label>Adults<input type="number" min="1" formControlName="adults" /></label
+      ><label>Children<input type="number" min="0" formControlName="children" /></label
+      ><label>Rooms<input type="number" min="1" formControlName="rooms" /></label
+      ><button class="btn btn-primary">Search</button>
+    </form>
+  </section>
+  @if (searchResult(); as result) {
+    <div class="availability-head">
+      <h3>
+        {{ result.items.length }} option{{ result.items.length === 1 ? '' : 's' }} ·
+        {{ result.nights }} night{{ result.nights === 1 ? '' : 's' }}
+      </h3>
+    </div>
+    <div class="availability-grid">
+      @for (item of result.items; track item.room_type.id + '-' + item.rate_plan.id) {
+        <article>
+          <div class="stay-image"><i class="bi bi-moon-stars"></i></div>
+          <div>
+            <span>{{ item.rate_plan.name }}</span>
+            <h3>{{ item.room_type.name }}</h3>
+            <p>
+              {{ item.room_type.maximum_occupancy }} guests ·
+              {{ item.available_quantity }} available
+            </p>
+            <strong
+              >{{
+                item.quote.total | currency: item.quote.currency : 'symbol-narrow'
+              }}
+              total</strong
+            ><small
+              >{{
+                item.quote.nightly_breakdown[0].unit_price
+                  | currency: item.quote.currency : 'symbol-narrow'
+              }}
+              average/night</small
+            ><button class="btn btn-primary" (click)="book(item)">Reserve</button>
+          </div>
+        </article>
+      } @empty {
+        <div class="empty-accom">
+          <i class="bi bi-calendar-x"></i>
+          <h3>No rooms available</h3>
+          <p>Try different dates, fewer rooms or another branch.</p>
+        </div>
+      }
+    </div>
+  }
+}
+@if (tab() === 'stays') {
+  <div class="section-tools">
+    <div>
+      <h2>Reservations & stays</h2>
+      <p>Open a stay for allocation, check-in and checkout.</p>
+    </div>
+  </div>
+  <div class="card table-responsive">
+    <table class="table align-middle mb-0">
+      <thead>
+        <tr>
+          <th>Reference</th>
+          <th>Guest</th>
+          <th>Stay</th>
+          <th>Rooms</th>
+          <th>Status</th>
+          <th class="text-end">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (s of stays(); track s.id) {
+          <tr role="button" tabindex="0" (click)="openStay(s)" (keydown.enter)="openStay(s)">
+            <td class="fw-semibold">{{ s.booking.booking_number }}</td>
+            <td>
+              {{ s.customer.name }}
+              @if (s.group_name) {
+                <div class="small text-muted-2">{{ s.group_name }}</div>
+              }
+            </td>
+            <td>
+              {{ s.check_in_date | date: 'mediumDate' }}
+              <div class="small text-muted-2">{{ s.number_of_nights }} nights</div>
+            </td>
+            <td>{{ s.rooms.length }}</td>
+            <td><app-status-badge [status]="s.status" /></td>
+            <td class="text-end">
+              {{ s.booking.total | currency: s.booking.currency : 'symbol-narrow' }}
+            </td>
+          </tr>
+        } @empty {
+          <tr>
+            <td colspan="6" class="text-center py-5 text-muted-2">
+              No accommodation reservations yet.
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
+<app-drawer
+  [open]="drawer()"
+  [title]="
+    detail() && !editor()
+      ? 'Stay ' + detail()!.booking.booking_number
+      : editor() === 'stay'
+        ? 'Create stay'
+        : editor() === 'room-type'
+          ? 'New room type'
+          : editor() === 'room'
+            ? 'Add physical room'
+            : editor() === 'plan'
+              ? 'New rate plan'
+              : 'New nightly rate'
+  "
+  width="720px"
+  (closed)="drawer.set(false); detail.set(null)"
+>
+  @if (detail(); as s) {
+    <div class="stay-summary">
+      <div>
+        <span>Guest</span><strong>{{ s.customer.name }}</strong
+        ><small>{{ s.customer.email }}</small>
+      </div>
+      <div>
+        <span>Dates</span
+        ><strong
+          >{{ s.check_in_date | date: 'mediumDate' }} →
+          {{ s.check_out_date | date: 'mediumDate' }}</strong
+        ><small
+          >{{ s.number_of_nights }} nights · {{ s.adults }} adults ·
+          {{ s.children }} children</small
+        >
+      </div>
+      <div><span>Status</span><app-status-badge [status]="s.status" /></div>
+      <div>
+        <span>Total</span
+        ><strong>{{ s.booking.total | currency: s.booking.currency : 'symbol-narrow' }}</strong>
+      </div>
+    </div>
+    @if (s.guests?.length) {
+      <h3 class="h6 mt-4">Guests</h3>
+      <div class="allocated-list">
+        @for (guest of s.guests; track guest.id) {
+          <span
+            ><i class="bi bi-person"></i> {{ guest.first_name }} {{ guest.last_name }} ·
+            {{ guest.guest_type }}
+            @if (guest.room_allocation_id) {
+              · room assigned
+            }
+          </span>
+        }
+      </div>
+    }
+    <h3 class="h6 mt-4">Room allocation</h3>
+    @for (req of s.rooms; track req.id) {
+      <div class="allocation-row">
+        <div>
+          <strong>{{ req.quantity }} × {{ req.room_type.name }}</strong
+          ><small>{{ req.adults }} adults · {{ req.children }} children</small>
+        </div>
+        <select #roomSelect (change)="pick(req.id, roomSelect.value)">
+          <option value="">Select room…</option>
+          @for (r of availableRooms(req.id); track r.id) {
+            <option [value]="r.id">Room {{ r.room_number }} · {{ r.status }}</option>
+          }</select
+        ><button class="btn btn-outline-primary btn-sm" (click)="allocate(req.id)">Allocate</button>
+      </div>
+    }
+    @if (s.allocations?.length) {
+      <div class="allocated-list">
+        @for (a of s.allocations; track a.id) {
+          <span
+            ><i class="bi bi-door-closed"></i> Room {{ a.room.room_number }}
+            @if (a.released_at) {
+              · released
+            }
+          </span>
+        }
+      </div>
+    }
+    <div class="drawer-actions mt-4">
+      @if (s.status === 'confirmed') {
+        <button class="btn btn-success" (click)="transition('check-in')">
+          <i class="bi bi-box-arrow-in-right"></i> Confirm check-in</button
+        ><button class="btn btn-outline-secondary" (click)="transition('no-show')">
+          Mark no-show
+        </button>
+      }
+      @if (s.status === 'checked_in') {
+        <button class="btn btn-primary" (click)="transition('check-out')">
+          <i class="bi bi-box-arrow-right"></i> Check out
+        </button>
+      }
+    </div>
+  } @else if (editor() === 'room-type') {
+    <form id="editor-form" [formGroup]="roomTypeForm" (ngSubmit)="saveEditor()" class="row g-3">
+      <div class="col-md-6">
+        <label>Branch</label
+        ><select class="form-select" formControlName="branch_id">
+          @for (b of branches(); track b.id) {
+            <option [value]="b.id">{{ b.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label>Name</label
+        ><input class="form-control" formControlName="name" placeholder="Standard Room" />
+      </div>
+      <div class="col-md-4">
+        <label>Code</label><input class="form-control" formControlName="code" placeholder="STD" />
+      </div>
+      <div class="col-md-4">
+        <label>Base nightly rate</label
+        ><input class="form-control" type="number" formControlName="base_rate" />
+      </div>
+      <div class="col-md-4">
+        <label>Currency</label><input class="form-control" formControlName="currency" />
+      </div>
+      <div class="col-md-4">
+        <label>Max adults</label
+        ><input class="form-control" type="number" formControlName="maximum_adults" />
+      </div>
+      <div class="col-md-4">
+        <label>Max children</label
+        ><input class="form-control" type="number" formControlName="maximum_children" />
+      </div>
+      <div class="col-md-4">
+        <label>Max occupancy</label
+        ><input class="form-control" type="number" formControlName="maximum_occupancy" />
+      </div>
+      <div class="col-md-6">
+        <label>Bed type</label
+        ><select class="form-select" formControlName="bed_type">
+          <option>king</option>
+          <option>queen</option>
+          <option>double</option>
+          <option>single</option>
+          <option>bunk</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label>Bed quantity</label
+        ><input class="form-control" type="number" formControlName="bed_quantity" />
+      </div>
+      <div class="col-12">
+        <label>Description</label
+        ><textarea class="form-control" formControlName="description"></textarea>
+      </div>
+      <div class="col-12 form-check ms-2">
+        <input
+          id="pub-room"
+          class="form-check-input"
+          type="checkbox"
+          formControlName="publicly_bookable"
+        /><label for="pub-room" class="form-check-label">Available for public booking</label>
+      </div>
+    </form>
+  } @else if (editor() === 'room') {
+    <form id="editor-form" [formGroup]="roomForm" (ngSubmit)="saveEditor()" class="row g-3">
+      <div class="col-md-6">
+        <label>Branch</label
+        ><select class="form-select" formControlName="branch_id">
+          @for (b of branches(); track b.id) {
+            <option [value]="b.id">{{ b.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label>Room type</label
+        ><select class="form-select" formControlName="room_type_id">
+          @for (t of roomTypes(); track t.id) {
+            <option [value]="t.id">{{ t.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label>Room number / unit name</label
+        ><input class="form-control" formControlName="room_number" placeholder="101" />
+      </div>
+      <div class="col-md-6">
+        <label>Floor</label><input class="form-control" formControlName="floor" />
+      </div>
+      <div class="col-12">
+        <label>Notes</label><textarea class="form-control" formControlName="notes"></textarea>
+      </div>
+    </form>
+  } @else if (editor() === 'plan') {
+    <form id="editor-form" [formGroup]="planForm" (ngSubmit)="saveEditor()" class="row g-3">
+      <div class="col-md-8">
+        <label>Name</label
+        ><input class="form-control" formControlName="name" placeholder="Bed & Breakfast" />
+      </div>
+      <div class="col-md-4">
+        <label>Code</label><input class="form-control" formControlName="code" placeholder="BB" />
+      </div>
+      <div class="col-md-6">
+        <label>Meal plan</label
+        ><select class="form-select" formControlName="meal_plan">
+          <option value="room_only">Room only</option>
+          <option value="breakfast">Breakfast</option>
+          <option value="half_board">Half board</option>
+          <option value="full_board">Full board</option>
+        </select>
+      </div>
+      <div class="col-12">
+        <label>Description</label
+        ><textarea class="form-control" formControlName="description"></textarea>
+      </div>
+    </form>
+  } @else if (editor() === 'rate') {
+    <form id="editor-form" [formGroup]="rateForm" (ngSubmit)="saveEditor()" class="row g-3">
+      <div class="col-md-6">
+        <label>Room type</label
+        ><select class="form-select" formControlName="room_type_id">
+          @for (t of roomTypes(); track t.id) {
+            <option [value]="t.id">{{ t.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label>Rate plan</label
+        ><select class="form-select" formControlName="rate_plan_id">
+          @for (p of plans(); track p.id) {
+            <option [value]="p.id">{{ p.name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-md-8">
+        <label>Name</label><input class="form-control" formControlName="name" />
+      </div>
+      <div class="col-md-4">
+        <label>Amount/night</label
+        ><input class="form-control" type="number" formControlName="amount" />
+      </div>
+      <div class="col-md-6">
+        <label>Starts</label><input class="form-control" type="date" formControlName="start_date" />
+      </div>
+      <div class="col-md-6">
+        <label>Ends</label><input class="form-control" type="date" formControlName="end_date" />
+      </div>
+      <div class="col-md-6">
+        <label>Rate kind</label
+        ><select class="form-select" formControlName="rate_kind">
+          <option value="day_of_week">Weekday/weekend</option>
+          <option value="seasonal">Seasonal</option>
+          <option value="promotional">Promotional</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label>Priority</label
+        ><input class="form-control" type="number" formControlName="priority" />
+      </div>
+    </form>
+  } @else if (editor() === 'stay' && selectedSearch(); as item) {
+    <div class="selected-rate">
+      <strong>{{ item.room_type.name }}</strong
+      ><span
+        >{{ item.rate_plan.name }} ·
+        {{ item.quote.total | currency: item.quote.currency : 'symbol-narrow' }} ·
+        {{ item.nights }} nights</span
+      >
+    </div>
+    <form id="stay-form" [formGroup]="stayForm" (ngSubmit)="createStay()" class="row g-3">
+      <div class="col-12">
+        <label>Customer</label
+        ><select class="form-select" formControlName="customer_id">
+          <option value="">Select customer…</option>
+          @for (c of customers(); track c.id) {
+            <option [value]="c.id">{{ c.display_name }}</option>
+          }
+        </select>
+      </div>
+      <div class="col-12">
+        <label>Group name <span class="text-muted-2">(optional)</span></label
+        ><input class="form-control" formControlName="group_name" />
+      </div>
+      <div class="col-12">
+        <label>Special requests</label
+        ><textarea class="form-control" formControlName="special_requests"></textarea>
+      </div>
+    </form>
+  }
+  <ng-container drawer-footer>
+    @if (editor()) {
+      <button class="btn btn-light" (click)="drawer.set(false)">Cancel</button
+      ><button
+        class="btn btn-primary"
+        [disabled]="saving()"
+        (click)="editor() === 'stay' ? createStay() : saveEditor()"
+      >
+        {{ editor() === 'stay' ? 'Confirm stay' : 'Save' }}
+      </button>
+    } @else {
+      <button class="btn btn-light" (click)="drawer.set(false)">Close</button>
+    }
+  </ng-container>
+</app-drawer>

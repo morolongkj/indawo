@@ -1,0 +1,119 @@
+<app-page-header title="Branches" subtitle="The locations your organisation operates from.">
+  <button *appCan="'branch.create'" class="btn btn-primary btn-icon" (click)="openCreate()">
+    <i class="bi bi-plus-lg"></i> New branch
+  </button>
+</app-page-header>
+
+<div class="card">
+  <div class="card-header bg-white d-flex align-items-center gap-2">
+    <div class="input-group input-group-sm" style="max-width: 320px">
+      <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+      <input class="form-control" type="search" placeholder="Search name, code or city" aria-label="Search branches" (input)="onSearch($any($event.target).value)" />
+    </div>
+  </div>
+
+  @if (loading()) {
+    <app-table-skeleton [rows]="4" [cols]="5" />
+  } @else if (branches().length === 0) {
+    <app-empty-state icon="bi-geo-alt" title="No branches found" [message]="search() ? 'Try a different search.' : 'Add the locations you operate from.'">
+      <button *appCan="'branch.create'" class="btn btn-primary btn-sm" (click)="openCreate()">New branch</button>
+    </app-empty-state>
+  } @else {
+    <div class="table-responsive">
+      <table class="table table-hover">
+        <thead>
+          <tr>
+            <th>Branch</th>
+            <th>Code</th>
+            <th class="d-none d-md-table-cell">City</th>
+            <th class="d-none d-md-table-cell">Contact</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (branch of branches(); track branch.id) {
+            <tr (click)="openEdit(branch)">
+              <td>
+                <span class="fw-medium">{{ branch.name }}</span>
+                @if (branch.is_main) {
+                  <span class="badge badge-soft bg-primary ms-2">Main</span>
+                }
+              </td>
+              <td><code class="text-body">{{ branch.code }}</code></td>
+              <td class="d-none d-md-table-cell">{{ branch.city || '—' }}</td>
+              <td class="d-none d-md-table-cell text-muted-2">{{ branch.email || branch.phone || '—' }}</td>
+              <td><app-status-badge [status]="branch.is_active ? 'active' : 'inactive'" /></td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <app-pagination [pagination]="pagination()" (pageChange)="goToPage($event)" />
+  }
+</div>
+
+<app-drawer [open]="drawerOpen()" [title]="editing() ? 'Edit branch' : 'New branch'" (closed)="drawerOpen.set(false)">
+  <form [formGroup]="form" (ngSubmit)="save()" id="branch-form" novalidate>
+    <div class="row g-3">
+      <div class="col-8">
+        <label class="form-label" for="b-name">Name</label>
+        <input id="b-name" class="form-control" formControlName="name" placeholder="e.g. Roma Lodge" />
+        <app-field-error [control]="form.controls.name" label="Name" />
+      </div>
+      <div class="col-4">
+        <label class="form-label" for="b-code">Code</label>
+        <input id="b-code" class="form-control text-uppercase" formControlName="code" placeholder="ROM" />
+        <app-field-error [control]="form.controls.code" label="Code" />
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="b-email">Email</label>
+        <input id="b-email" type="email" class="form-control" formControlName="email" />
+        <app-field-error [control]="form.controls.email" label="Email" />
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="b-phone">Phone</label>
+        <input id="b-phone" class="form-control" formControlName="phone" />
+      </div>
+      <div class="col-12">
+        <label class="form-label" for="b-addr">Address</label>
+        <input id="b-addr" class="form-control" formControlName="address_line1" />
+      </div>
+      <div class="col-sm-5">
+        <label class="form-label" for="b-city">City</label>
+        <input id="b-city" class="form-control" formControlName="city" />
+      </div>
+      <div class="col-sm-4">
+        <label class="form-label" for="b-region">District / region</label>
+        <input id="b-region" class="form-control" formControlName="region" />
+      </div>
+      <div class="col-sm-3">
+        <label class="form-label" for="b-country">Country</label>
+        <input id="b-country" class="form-control text-uppercase" maxlength="2" formControlName="country" />
+        <app-field-error [control]="form.controls.country" label="Country" />
+      </div>
+      <div class="col-12">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" id="b-active" formControlName="is_active" />
+          <label class="form-check-label" for="b-active">Active</label>
+        </div>
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" id="b-main" formControlName="is_main" />
+          <label class="form-check-label" for="b-main">Main branch</label>
+        </div>
+      </div>
+    </div>
+  </form>
+
+  <ng-container drawer-footer>
+    @if (editing() && !editing()!.is_main) {
+      <button *appCan="'branch.delete'" type="button" class="btn btn-outline-danger me-auto" (click)="remove(editing()!)">Delete</button>
+    }
+    <button type="button" class="btn btn-light" (click)="drawerOpen.set(false)">Cancel</button>
+    <button type="submit" form="branch-form" class="btn btn-primary" [disabled]="saving()">
+      @if (saving()) {
+        <span class="spinner-border spinner-border-sm me-1"></span>
+      }
+      Save
+    </button>
+  </ng-container>
+</app-drawer>

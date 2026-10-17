@@ -1,0 +1,116 @@
+<div class="market-page search-page">
+  <app-public-header />
+  <main>
+    <section class="search-top">
+      <div class="market-container">
+        <span>EXPLORE INDAWO</span>
+        <h1>Find a place that fits.</h1>
+        <form [formGroup]="form" (ngSubmit)="submit()">
+          <label
+            ><span>Looking for</span
+            ><select formControlName="intent">
+              <option value="stays">Stays</option>
+              <option value="venues">Venues</option>
+              <option value="events">Events</option>
+            </select></label
+          ><label
+            ><span>Where</span
+            ><input formControlName="location" placeholder="City or destination" /></label
+          ><label><span>{{ form.controls.intent.value === 'stays' ? 'Check-in' : 'Date' }}</span><input type="date" formControlName="start" /></label>
+          @if (form.controls.intent.value === 'stays') {
+            <label><span>Check-out</span><input type="date" formControlName="end" /></label>
+            <label><span>Adults</span><input type="number" min="1" formControlName="adults" /></label>
+            <label><span>Children</span><input type="number" min="0" formControlName="children" /></label>
+            <label><span>Rooms</span><input type="number" min="1" formControlName="rooms" /></label>
+          } @else if (form.controls.intent.value === 'venues') {
+            <label><span>Capacity</span><input type="number" min="1" formControlName="guests" /></label>
+            <label><span>Venue type</span><input formControlName="category" placeholder="Hall, boardroom…" /></label>
+          } @else {
+            <label><span>Event type</span><select formControlName="event_type"><option value="">Any</option>@for (t of eventTypes; track t) { <option [value]="t">{{ t }}</option> }</select></label>
+          }
+          <button><i class="bi bi-search"></i>Search</button>
+        </form>
+      </div>
+    </section>
+    <section class="market-container results-section">
+      @if (loading()) {
+        <div class="results-head"><span class="skeleton" style="width: 220px"></span></div>
+        <div class="results-grid">
+          @for (n of [1, 2, 3, 4, 5, 6]; track n) {
+            <div class="result-skeleton"><span></span><i></i><i></i></div>
+          }
+        </div>
+      } @else if (failed()) {
+        <div class="empty-results">
+          <i class="bi bi-cloud-slash"></i>
+          <h2>We couldn’t load places right now.</h2>
+          <p>Please try your search again.</p>
+        </div>
+      } @else if (result(); as found) {
+        <app-advert-slot [adverts]="found.adverts['SEARCH_TOP'] || []" />
+        <div class="results-head">
+          <div>
+            <span>{{
+              found.intent === 'stays' ? 'STAYS' : found.intent === 'events' ? 'EVENTS' : 'VENUES'
+            }}</span>
+            <h2>{{ found.total }} {{ found.intent === 'events' ? (found.total === 1 ? 'event' : 'events') : (found.total === 1 ? 'place' : 'places') }} found</h2>
+          </div>
+          <button type="button" disabled title="Map view is coming later">
+            <i class="bi bi-map"></i>Map view
+          </button>
+        </div>
+        @if (!found.items.length) {
+          <div class="empty-results">
+            <i class="bi bi-compass"></i>
+            <h2>No {{ found.intent }} found.</h2>
+            <p>
+              {{
+                found.intent === 'events'
+                  ? 'No public events match yet. Try another date or explore venues.'
+                  : 'Try adjusting your dates, destination or guest count.'
+              }}
+            </p>
+            @if (found.intent === 'events') {
+              <button type="button" (click)="form.controls.intent.setValue('venues'); submit()">
+                Explore venues
+              </button>
+            }
+          </div>
+        } @else {
+          <div class="results-layout">
+            <aside>
+              <h3>Refine your search</h3>
+              <label
+                >Venue or stay type<input
+                  [formControl]="form.controls.category"
+                  placeholder="e.g. meeting room"
+              /></label>
+              <p>
+                <i class="bi bi-info-circle"></i> Amenity and price filters will appear as more
+                marketplace inventory becomes available.
+              </p>
+            </aside>
+            <div class="results-grid">
+              @for (item of found.items; track item.id) {
+                @if (found.intent === 'events') { <app-event-card [event]="asEvent(item)" /> } @else { <app-market-resource-card [resource]="asResource(item)" /> }
+              }
+            </div>
+          </div>
+        }
+        @if (found.total > found.per_page) {
+          <nav class="search-pagination" aria-label="Search pages">
+            <button [disabled]="found.page === 1" (click)="page(found.page - 1)">Previous</button
+            ><span>Page {{ found.page }}</span
+            ><button
+              [disabled]="found.page * found.per_page >= found.total"
+              (click)="page(found.page + 1)"
+            >
+              Next
+            </button>
+          </nav>
+        }
+      }
+    </section>
+  </main>
+  <app-public-footer />
+</div>
