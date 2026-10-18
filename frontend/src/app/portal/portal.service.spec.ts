@@ -16,7 +16,7 @@ describe('PortalService', () => {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(),
-        { provide: AuthService, useValue: { accessToken: () => 'STAFF-TOKEN', refresh: () => { throw new Error('no refresh'); }, expire: () => undefined } },
+        { provide: AuthService, useValue: { accessToken: () => 'STAFF-TOKEN', accessTokenExpiring: () => false, refresh: () => { throw new Error('no refresh'); }, expire: () => undefined } },
       ],
     });
     service = TestBed.inject(PortalService);
@@ -37,6 +37,14 @@ describe('PortalService', () => {
     const accept = backend.expectOne(api.url('portal/quotations/q1/accept'));
     expect(accept.request.headers.get('Authorization')).toBe('Bearer CUSTOMER-TOKEN');
     accept.flush({ success: true, message: '', data: {}, errors: [] });
+  });
+
+  it('exchanges a Google credential for a customer session', () => {
+    service.google('google-id-token').subscribe((session) => expect(session.created).toBe(true));
+    const google = backend.expectOne(api.url('public/demo-lodge/portal/google'));
+    expect(google.request.body).toEqual({ credential: 'google-id-token' });
+    google.flush({ success: true, message: '', data: { access_token: 'GOOGLE-SESSION', scope: null, created: true }, errors: [] });
+    expect(service.token()).toBe('GOOGLE-SESSION');
   });
 
   it('keeps sessions per organisation and forgets them on sign-out', () => {

@@ -91,6 +91,19 @@
         <input id="b-country" class="form-control text-uppercase" maxlength="2" formControlName="country" />
         <app-field-error [control]="form.controls.country" label="Country" />
       </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="b-lat">Latitude</label>
+        <input id="b-lat" type="number" step="any" class="form-control" formControlName="latitude" placeholder="-29.3167" />
+        <app-field-error [control]="form.controls.latitude" label="Latitude" />
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label" for="b-lng">Longitude</label>
+        <input id="b-lng" type="number" step="any" class="form-control" formControlName="longitude" placeholder="27.4833" />
+        <app-field-error [control]="form.controls.longitude" label="Longitude" />
+      </div>
+      <div class="col-12 form-text mt-1">
+        Coordinates place this branch on the marketplace map and power "near me" search. Copy them from any map app.
+      </div>
       <div class="col-12">
         <div class="form-check form-switch">
           <input class="form-check-input" type="checkbox" id="b-active" formControlName="is_active" />

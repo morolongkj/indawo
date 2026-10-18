@@ -115,10 +115,13 @@ abstract class ApiController extends Controller
             ->setBody($bytes);
     }
 
-    /** Streams a private file that the service has already authorised. */
-    protected function sendFile(string $absolutePath, string $filename, string $mime): ResponseInterface
+    /** Streams a private stored file (storage key) that the service has already authorised. */
+    protected function sendFile(string $storagePath, string $filename, string $mime): ResponseInterface
     {
-        return $this->download((string) file_get_contents($absolutePath), $filename, $mime);
+        $bytes = service('storage')->private()->read($storagePath)
+            ?? throw new \App\Core\Exceptions\NotFoundException('File not found.');
+
+        return $this->download($bytes, $filename, $mime);
     }
 
     protected function created(mixed $data = null, string $message = 'Created.'): ResponseInterface

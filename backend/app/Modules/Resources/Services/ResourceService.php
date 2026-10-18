@@ -143,7 +143,7 @@ final class ResourceService
 
         $dir  = 'uploads/tenants/' . $this->context->requireTenantId() . '/resources';
         $name = bin2hex(random_bytes(16)) . '.' . $allowed[$mime];
-        $file->move(FCPATH . $dir, $name);
+        service('storage')->public()->putFile($dir . '/' . $name, $file->getTempName(), $mime);
 
         $images[] = $dir . '/' . $name;
         (new ResourceModel())->update($id, ['images' => $images]);
@@ -165,10 +165,34 @@ final class ResourceService
 
         // Only ever delete files inside this tenant's upload folder.
         $prefix = 'uploads/tenants/' . $this->context->requireTenantId() . '/';
-        if (str_starts_with($path, $prefix) && ! str_contains($path, '..') && is_file(FCPATH . $path)) {
-            @unlink(FCPATH . $path);
+        if (\App\Core\Storage\StoragePath::within($path, $prefix)) {
+            service('storage')->public()->delete($path);
         }
         $this->audit->log('resource.image_removed', 'resource', $id);
+
+        return $this->find($id);
+    }
+
+    /**
+     * Reorders images by their current indexes; the first image becomes
+     * the cover shown on cards and listings.
+     *
+     * @param list<int> $order
+     */
+    public function reorderImages(string $id, mixed $order): array
+    {
+        $resource = $this->load($id);
+        $images   = $resource['images'] ?: [];
+        $order    = is_array($order) ? array_map(static fn ($i) => is_numeric($i) ? (int) $i : -1, array_values($order)) : [];
+        $expected = range(0, max(count($images) - 1, 0));
+        $sorted   = $order;
+        sort($sorted);
+        if ($images === [] || $sorted !== $expected) {
+            throw new ValidationException('The image order must list every image exactly once.', ['order' => 'Invalid image order.']);
+        }
+
+        (new ResourceModel())->update($id, ['images' => array_map(static fn ($i) => $images[$i], $order)]);
+        $this->audit->log('resource.images_reordered', 'resource', $id);
 
         return $this->find($id);
     }
@@ -344,7 +368,7 @@ final class ResourceService
                 'publicly_bookable' => (bool) (int) $r['publicly_bookable'],
                 'requires_approval' => (bool) (int) $r['requires_approval'],
                 'images'            => $r['images'] ?: [],
-                'image_urls'        => array_map(static fn ($p) => base_url($p), $r['images'] ?: []),
+                'image_urls'        => array_map(static fn ($p) => service('storage')->publicUrl($p), $r['images'] ?: []),
                 'attributes'        => $r['attributes'] ?: (object) [],
                 'configuration'     => $r['configuration'] ?: (object) [],
                 'operating_hours'   => $r['operating_hours'] ?: null,

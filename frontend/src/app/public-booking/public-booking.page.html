@@ -1,4 +1,4 @@
-<main class="public-page" [style.--brand-primary]="primary()" [style.--brand-accent]="secondary()">
+<main class="public-page" [style.--brand-primary]="primary()" [style.--brand-on-primary]="onPrimary()" [style.--brand-accent]="secondary()">
   @if (loading()) {
     <div class="loading-shell">
       <div class="loading-mark"></div>
@@ -30,13 +30,13 @@
           >
         </a>
         <nav>
-          <a href="#collection">Explore</a>
+          <a href="#collection" (click)="scrollTo('collection', $event)">Explore</a>
           @if (organisation()!.phone) {
             <a class="header-phone" [href]="'tel:' + organisation()!.phone"
               ><i class="bi bi-telephone"></i><span>{{ organisation()!.phone }}</span></a
             >
           }
-          <a class="header-cta" href="#booking">Book now</a>
+          <a class="header-cta" href="#booking" (click)="scrollTo('booking', $event)">Book now</a>
         </nav>
       </div>
     </header>
@@ -44,9 +44,9 @@
     <section
       class="property-hero"
       [style.background-image]="
-        'linear-gradient(90deg, rgba(10,24,21,.88) 0%, rgba(10,24,21,.62) 52%, rgba(10,24,21,.2) 100%), url(' +
-        (organisation()!.branding['banner_url'] || '/assets/marketplace/indawo-hero.jpg') +
-        ')'
+        'linear-gradient(90deg, rgba(10,24,21,.88) 0%, rgba(10,24,21,.62) 52%, rgba(10,24,21,.2) 100%), url(\'' +
+        (organisation()!.hero_image_url || '/assets/marketplace/indawo-hero.jpg') +
+        '\')'
       "
     >
       <div class="public-container hero-grid">
@@ -64,12 +64,12 @@
           </p>
           <div class="hero-actions">
             @if (stayCount()) {
-              <a class="hero-primary" href="#collection" (click)="setFilter('stays')"
+              <a class="hero-primary" href="#collection" (click)="setFilter('stays'); scrollTo('collection', $event)"
                 >Explore stays <i class="bi bi-arrow-right"></i
               ></a>
             }
             @if (spaceCount()) {
-              <a class="hero-secondary" href="#collection" (click)="setFilter('spaces')"
+              <a class="hero-secondary" href="#collection" (click)="setFilter('spaces'); scrollTo('collection', $event)"
                 >View spaces</a
               >
             }
@@ -160,6 +160,7 @@
           <p>Please contact the property directly for assistance.</p>
         </section>
       } @else {
+        <app-storefront-packages [slug]="slug" />
         <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
           <section id="collection" class="collection-section">
             <div class="section-intro">
@@ -226,11 +227,9 @@
                     [attr.aria-label]="'Select ' + resource.name"
                   ></button>
                   <div class="resource-image">
-                    @if (resource.image_urls[0]) {
-                      <img [src]="resource.image_urls[0]" [alt]="resource.name" />
-                    } @else {
+                    <app-image-gallery [images]="resource.image_urls" [alt]="resource.name" [lazy]="true">
                       <i class="bi {{ resource.type?.icon || 'bi-building' }}"></i>
-                    }
+                    </app-image-gallery>
                     <span class="type-chip">{{
                       resource.accommodation_inventory ? 'Stay' : resource.type?.name
                     }}</span>
@@ -297,11 +296,9 @@
               @if (selected(); as resource) {
                 <aside class="selection-card">
                   <div class="selection-image">
-                    @if (resource.image_urls[0]) {
-                      <img [src]="resource.image_urls[0]" [alt]="resource.name" />
-                    } @else {
+                    <app-image-gallery [images]="resource.image_urls" [alt]="resource.name">
                       <i class="bi {{ resource.type?.icon || 'bi-building' }}"></i>
-                    }
+                    </app-image-gallery>
                   </div>
                   <div class="selection-body">
                     <span>Your selection</span>
@@ -325,7 +322,7 @@
                         >
                       }
                     </div>
-                    <a href="#collection">Change selection</a>
+                    <a href="#collection" (click)="scrollTo('collection', $event)">Change selection</a>
                   </div>
                 </aside>
               }
@@ -424,6 +421,7 @@
                       venueQuote.total
                         | currency: venueQuote.currency || options()!.currency : 'symbol-narrow'
                     }}</strong>
+                    <button type="button" class="add-package-button" (click)="addToPackage()"><i class="bi bi-plus-circle"></i>Add to package</button>
                   </article>
                 }
                 @if (stayQuote(); as stay) {
@@ -496,6 +494,49 @@
                         </div>
                       </div>
                     }
+                    <div class="stay-package-row"><span>Booking a hall, grounds or meals too? Add this stay to a package.</span><button type="button" class="add-package-button" (click)="addToPackage()"><i class="bi bi-plus-circle"></i>Add stay to package</button></div>
+                  </article>
+                }
+
+                @if (mealPackages().length && (packageMode() || canAddToPackage())) {
+                  <article class="form-card" [formGroup]="mealForm">
+                    <div class="step-heading">
+                      <span><i class="bi bi-egg-fried"></i></span>
+                      <div><h3>Add catering</h3><p>Meals are served at your venue and billed with your booking.</p></div>
+                    </div>
+                    <div class="booking-fields meal-fields">
+                      <label class="wide"><span>Meal package</span><select class="form-control" formControlName="meal_package_id">@for (meal of mealPackages(); track meal.id) { <option [value]="meal.id">{{ meal.name }} · {{ meal.price | currency: meal.currency : 'symbol-narrow' }} {{ meal.pricing_type === 'fixed' ? '' : meal.pricing_type.replace('_', ' ') }}</option> }</select></label>
+                      <label><span>{{ selectedMeal()?.pricing_type === 'per_serving' ? 'Servings' : 'Guests' }}</span><input class="form-control" type="number" [min]="selectedMeal()?.minimum_quantity || 1" formControlName="quantity" /></label>
+                      <label><span>Date</span><input class="form-control" type="date" formControlName="service_date" /></label>
+                      <label><span>Time</span><input class="form-control" type="time" formControlName="service_time" /></label>
+                    </div>
+                    @if (selectedMeal(); as meal) { @if (meal.description) { <p class="meal-description">{{ meal.description }}</p> } @if (meal.minimum_quantity > 1) { <p class="meal-description">Minimum {{ meal.minimum_quantity }}.</p> } }
+                    <button type="button" class="add-package-button" (click)="addMeal()"><i class="bi bi-plus-circle"></i>Add meal to package</button>
+                  </article>
+                }
+
+                @if (packageMode()) {
+                  <article class="form-card package-card" aria-live="polite">
+                    <div class="step-heading">
+                      <span><i class="bi bi-basket"></i></span>
+                      <div><h3>Your package</h3><p>Everything below is sent as one booking request. Keep adding spaces, rooms or meals above.</p></div>
+                    </div>
+                    <ul class="package-lines">
+                      @for (item of packageItems(); track $index; let i = $index) {
+                        <li><i class="bi bi-buildings"></i><span><strong>{{ item.label }}</strong><small>{{ item.detail }}</small></span><b>{{ item.total | currency: options()!.currency : 'symbol-narrow' }}</b><button type="button" (click)="removeItem(i)" [attr.aria-label]="'Remove ' + item.label"><i class="bi bi-x-lg"></i></button></li>
+                      }
+                      @if (packageStay(); as stay) {
+                        <li><i class="bi bi-moon-stars"></i><span><strong>{{ stay.label }}</strong><small>{{ stay.detail }} · {{ stay.adults }} adult{{ stay.adults === 1 ? '' : 's' }}@if (stay.children) { , {{ stay.children }} children }</small></span><b>{{ stay.total | currency: options()!.currency : 'symbol-narrow' }}</b><button type="button" (click)="removeStay()" aria-label="Remove stay"><i class="bi bi-x-lg"></i></button></li>
+                      }
+                      @for (meal of packageMeals(); track $index; let i = $index) {
+                        <li><i class="bi bi-egg-fried"></i><span><strong>{{ meal.label }}</strong><small>{{ meal.service_date }}@if (meal.service_time) { · {{ meal.service_time }} } · {{ meal.quantity }}</small></span><b>@if (mealTotal(i) !== null) { {{ mealTotal(i) | currency: options()!.currency : 'symbol-narrow' }} }</b><button type="button" (click)="removeMeal(i)" [attr.aria-label]="'Remove ' + meal.label"><i class="bi bi-x-lg"></i></button></li>
+                      }
+                    </ul>
+                    @if (!packageItems().length && !packageStay()) { <p class="meal-description">Add a space or a stay — meals are served with a booking.</p> }
+                    <div class="package-total">
+                      @if (packageQuoting()) { <span><span class="spinner-border spinner-border-sm"></span> Checking availability and price…</span> }
+                      @else if (packageQuote(); as q) { <span>Package total@if (q.deposit) { <small>Deposit {{ q.deposit | currency: q.currency : 'symbol-narrow' }}</small> }</span><strong>{{ q.total | currency: q.currency : 'symbol-narrow' }}</strong> }
+                    </div>
                   </article>
                 }
 
@@ -507,9 +548,31 @@
                       <p>We’ll only use these details to manage your request.</p>
                     </div>
                   </div>
+                  <div class="booking-as" role="radiogroup" aria-label="Who is this booking for?">
+                    <label [class.active]="!asOrganisation()"><input type="radio" value="individual" formControlName="booking_as" /><i class="bi bi-person"></i><span><strong>Myself</strong><small>An individual or family</small></span></label>
+                    <label [class.active]="asOrganisation()"><input type="radio" value="organisation" formControlName="booking_as" /><i class="bi bi-building"></i><span><strong>An organisation</strong><small>Company, government, NGO or school</small></span></label>
+                  </div>
+                  @if (asOrganisation()) {
+                    <div class="guest-fields organisation-fields">
+                      <label class="full"
+                        ><span>Organisation name</span
+                        ><input class="form-control" formControlName="organisation_name" maxlength="191" placeholder="e.g. ABC Leadership Institute" autocomplete="organization" /><app-field-error
+                          [control]="form.controls.organisation_name"
+                          label="Organisation name" /></label
+                      ><label
+                        ><span>Type of organisation</span
+                        ><select class="form-control" formControlName="organisation_type">@for (type of organisationTypes; track type.value) { <option [value]="type.value">{{ type.label }}</option> }</select></label
+                      ><label
+                        ><span>Registration number <em>optional</em></span
+                        ><input class="form-control" formControlName="registration_number" maxlength="100" /></label
+                      ><label
+                        ><span>Tax / VAT number <em>optional</em></span
+                        ><input class="form-control" formControlName="tax_number" maxlength="100" placeholder="For invoices" /></label>
+                    </div>
+                  }
                   <div class="guest-fields">
                     <label
-                      ><span>Full name</span
+                      ><span>{{ asOrganisation() ? 'Contact person' : 'Full name' }}</span
                       ><input
                         class="form-control"
                         formControlName="name"
@@ -570,11 +633,11 @@
                       <i class="bi bi-shield-lock"></i>Submitting does not charge you. Your host
                       will follow up to confirm.
                     </p>
-                    <button class="submit-button" type="submit" [disabled]="busy() || !hasQuote()">
+                    <button class="submit-button" type="submit" [disabled]="busy() || (packageMode() ? !packageQuote() : !hasQuote())">
                       @if (busy()) {
                         <span class="spinner-border spinner-border-sm"></span>
                       }
-                      Send booking request <i class="bi bi-arrow-right"></i>
+                      {{ packageMode() ? 'Send package request' : 'Send booking request' }} <i class="bi bi-arrow-right"></i>
                     </button>
                   </div>
                 </article>
@@ -584,6 +647,7 @@
         </form>
       }
     </div>
+    <app-storefront-reviews [slug]="slug" [organisation]="organisation()!" />
     <footer class="public-footer">
       <div class="public-container footer-inner">
         <div>

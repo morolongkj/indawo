@@ -192,4 +192,23 @@ final class ResourcesTest extends TestCase
         $this->assertSame(['Grand Hall'], array_column($data, 'name'));
         $this->assertArrayNotHasKey('attributes', $data[0]);
     }
+
+    public function testImagesCanBeReorderedSoAnyPhotoBecomesTheCover(): void
+    {
+        $id     = $this->expect($this->hall(['publicly_bookable' => true]), 201)['data']['id'];
+        $prefix = 'uploads/tenants/' . $this->t['tenant']['id'] . '/resources/';
+        service('tenantContext')->runAs($this->t['tenant'], static fn () => (new \App\Modules\Resources\Models\ResourceModel())
+            ->update($id, ['images' => [$prefix . 'a.jpg', $prefix . 'b.jpg', $prefix . 'c.jpg']]));
+
+        $data = $this->expect($this->api('put', "resources/{$id}/images/order", $this->t['token'], ['order' => [2, 0, 1]]), 200)['data'];
+        $this->assertSame([$prefix . 'c.jpg', $prefix . 'a.jpg', $prefix . 'b.jpg'], $data['images']);
+        $this->assertCount(3, $data['image_urls']);
+
+        $public = $this->expect($this->api('get', "public/{$this->t['tenant']['slug']}/resources"), 200)['data'];
+        $this->assertStringEndsWith('c.jpg', $public[0]['image_urls'][0]);
+
+        foreach ([[0, 1], [0, 0, 1], [0, 1, 3], 'nope'] as $bad) {
+            $this->api('put', "resources/{$id}/images/order", $this->t['token'], ['order' => $bad])->assertStatus(422);
+        }
+    }
 }

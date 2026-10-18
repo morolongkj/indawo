@@ -82,7 +82,7 @@ final class CustomerService
      * (so one person's bookings, tickets and invoices stay together in the
      * customer portal) or create one.
      */
-    public function resolvePublic(string $name, string $email, ?string $phone, string $source): array
+    public function resolvePublic(string $name, string $email, ?string $phone, string $source, array $organisation = []): array
     {
         $email = strtolower(trim($email));
         $existing = (new CustomerModel())->where('email', $email)->orderBy('created_at')->first();
@@ -90,14 +90,72 @@ final class CustomerService
             if ($existing['status'] === 'blocked') {
                 throw new \App\Core\Exceptions\ConflictException('We cannot accept this request. Please contact the organisation.', [], 'CUSTOMER_BLOCKED');
             }
+            // Fill in what the record is missing; never overwrite details staff already hold.
+            $fill = [];
             if (($existing['phone'] ?? '') === '' && $phone !== null && $phone !== '') {
-                (new CustomerModel())->update($existing['id'], ['phone' => $phone]);
+                $fill['phone'] = $phone;
+            }
+            if (($organisation['organisation_name'] ?? null) !== null && ($existing['organisation_name'] ?? '') === '') {
+                $fill['organisation_name'] = $organisation['organisation_name'];
+                if ($existing['type'] === 'individual') {
+                    $fill['type'] = $organisation['type'];
+                }
+            }
+            foreach (['registration_number', 'tax_number'] as $field) {
+                if (($organisation[$field] ?? null) !== null && ($existing[$field] ?? '') === '') {
+                    $fill[$field] = $organisation[$field];
+                }
+            }
+            if ($fill !== []) {
+                (new CustomerModel())->update($existing['id'], $fill);
             }
 
             return $this->find($existing['id']);
         }
 
-        return $this->create(['type' => 'individual', 'name' => trim($name), 'email' => $email, 'phone' => $phone, 'source' => $source, 'status' => 'active']);
+        return $this->create([
+            'type' => $organisation['type'] ?? 'individual', 'name' => trim($name), 'email' => $email, 'phone' => $phone,
+            'organisation_name' => $organisation['organisation_name'] ?? null,
+            'registration_number' => $organisation['registration_number'] ?? null, 'tax_number' => $organisation['tax_number'] ?? null,
+            'source' => $source, 'status' => 'active',
+        ]);
+    }
+
+    /**
+     * Who is booking, from a public form's `customer` block: an individual, or
+     * an organisation (company, government, NGO, institution) with a contact
+     * person. Returns the organisation profile for resolvePublic() — empty
+     * for individuals.
+     *
+     * @return array{type?: string, organisation_name?: string, registration_number?: ?string, tax_number?: ?string}
+     */
+    public static function publicProfile(array $customer): array
+    {
+        $type = (string) ($customer['type'] ?? 'individual');
+        if ($type === '' || $type === 'individual') {
+            return [];
+        }
+        if (! in_array($type, CustomerModel::TYPES, true)) {
+            throw new \App\Core\Exceptions\ValidationException('Choose who the booking is for.', ['customer.type' => 'Unknown customer type.']);
+        }
+        $organisation = trim((string) ($customer['organisation_name'] ?? ''));
+        if (mb_strlen($organisation) < 2 || mb_strlen($organisation) > 191) {
+            throw new \App\Core\Exceptions\ValidationException('Enter the organisation name.', ['customer.organisation_name' => 'Organisation name is required.']);
+        }
+        $optional = static function (mixed $value, string $field): ?string {
+            $value = trim((string) ($value ?? ''));
+            if (mb_strlen($value) > 100) {
+                throw new \App\Core\Exceptions\ValidationException('That number is too long.', ["customer.{$field}" => 'At most 100 characters.']);
+            }
+
+            return $value === '' ? null : $value;
+        };
+
+        return [
+            'type' => $type, 'organisation_name' => $organisation,
+            'registration_number' => $optional($customer['registration_number'] ?? null, 'registration_number'),
+            'tax_number' => $optional($customer['tax_number'] ?? null, 'tax_number'),
+        ];
     }
 
     public static function present(array $row): array

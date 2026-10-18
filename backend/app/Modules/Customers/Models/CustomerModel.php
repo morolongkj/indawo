@@ -15,6 +15,12 @@ class CustomerModel extends TenantScopedModel
     protected $allowedFields = [
         'customer_number', 'type', 'name', 'organisation_name', 'email', 'phone', 'alternate_phone',
         'id_number', 'registration_number', 'tax_number', 'address', 'billing_address', 'notes',
-        'status', 'source', 'created_by',
+        'status', 'source', 'created_by', 'merged_into_id', 'merged_at',
+    ];
+
+    /** Fields a merge may take from the duplicate instead of the surviving customer. */
+    public const MERGEABLE_FIELDS = [
+        'type', 'name', 'organisation_name', 'email', 'phone', 'alternate_phone', 'id_number',
+        'registration_number', 'tax_number', 'address', 'billing_address',
     ];
 }

@@ -80,14 +80,51 @@ final class PortalAccessService
                 throw new UnauthorizedException('This link has already been used.', [], 'PORTAL_LINK_EXPIRED');
             }
         }
-        $claims = $row['scope'] !== null ? ['scp' => $row['scope']] : [];
+        return $this->startSession($customer, $row['scope'], 'link');
+    }
+
+    /** Whether "Sign in with Google" is offered on this organisation's portal. */
+    public function googleEnabled(): bool
+    {
+        return service('googleTokenVerifier')->enabled()
+            && service('featureService')->isEnabled('customer_google_sign_in', $this->context->requireTenantId());
+    }
+
+    /**
+     * Signs a customer in with a verified Google ID token. The verified email
+     * finds the organisation's existing customer; when there is none, a new
+     * customer is created (sign-up). Always a full-access session.
+     */
+    public function googleSignIn(string $credential): array
+    {
+        if (! $this->googleEnabled()) {
+            throw new UnauthorizedException('Google sign-in is not available here.', [], 'GOOGLE_SIGNIN_DISABLED');
+        }
+        $identity = service('googleTokenVerifier')->verify($credential);
+        $existing = (new CustomerModel())->where('email', $identity['email'])->orderBy('created_at')->first();
+        if ($existing !== null && $existing['status'] === 'blocked') {
+            throw new UnauthorizedException('We cannot sign you in. Please contact the organisation.', [], 'CUSTOMER_BLOCKED');
+        }
+        $customer = $existing ?? (new CustomerModel())->find(
+            (new CustomerService($this->context, service('audit')))->create([
+                'type' => 'individual', 'name' => mb_substr($identity['name'], 0, 150), 'email' => $identity['email'],
+                'source' => 'portal', 'status' => 'active',
+            ])['id'],
+        );
+
+        return [...$this->startSession($customer, null, 'google'), 'created' => $existing === null];
+    }
+
+    private function startSession(array $customer, ?string $scope, string $method): array
+    {
+        $claims = $scope !== null ? ['scp' => $scope] : [];
         $session = service('jwt')->issue(JwtService::TYPE_CUSTOMER, $customer['id'], $this->context->requireTenantId(), $claims, $this->config->customerSessionTtl);
-        service('audit')->log('portal.session_started', 'customer', $customer['id'], null, ['scope' => $row['scope']], actorType: TenantContext::ACTOR_CUSTOMER, actor: ['id' => null, 'name' => $customer['name']]);
+        service('audit')->log('portal.session_started', 'customer', $customer['id'], null, ['scope' => $scope, 'method' => $method], actorType: TenantContext::ACTOR_CUSTOMER, actor: ['id' => null, 'name' => $customer['name']]);
 
         return [
             'access_token' => $session['token'],
             'expires_in' => $session['expires_in'],
-            'scope' => $row['scope'],
+            'scope' => $scope,
             'customer' => ['name' => CustomerService::present($customer)['display_name'], 'email' => $customer['email']],
         ];
     }
@@ -105,6 +142,10 @@ final class PortalAccessService
 
     private function url(string $token): string
     {
-        return rtrim($this->config->frontendUrl, '/') . '/' . rawurlencode($this->context->tenant()['slug'] ?? '') . '/portal?token=' . $token;
+        // Links use the organisation's primary custom domain once verified.
+        $domain = \App\Modules\Organisations\Services\DomainResolver::primaryFor($this->context->requireTenantId());
+        $base = $domain !== null ? 'https://' . $domain : rtrim($this->config->frontendUrl, '/');
+
+        return $base . '/' . rawurlencode($this->context->tenant()['slug'] ?? '') . '/portal?token=' . $token;
     }
 }

@@ -62,6 +62,26 @@ class Indawo extends BaseConfig
     /** Public URL of the Angular app, used in emailed links. */
     public string $frontendUrl = 'http://localhost:4200';
 
+    /**
+     * Custom domains: the hostname organisations point their CNAME at
+     * (indawo.customDomainTarget), the platform's own hostnames that can never
+     * be claimed, and how many domains one organisation may add.
+     */
+    public string $customDomainTarget = '';
+
+    /** Comma-separated platform hostnames / parent domains that tenants cannot claim. */
+    public string $platformDomains = 'localhost';
+
+    public int $maxCustomDomains = 5;
+
+    /**
+     * Google OAuth web client ID for optional customer "Sign in with Google"
+     * in the portal (indawo.googleClientId). Empty disables it everywhere.
+     * Add every SPA origin (and verified custom domains) as an authorised
+     * JavaScript origin in Google Cloud Console.
+     */
+    public string $googleClientId = '';
+
     /** Customer portal session lifetime in seconds. */
     public int $customerSessionTtl = 7200;
 
@@ -180,5 +200,19 @@ class Indawo extends BaseConfig
     public function allowedOrigins(): array
     {
         return array_values(array_filter(array_map('trim', explode(',', $this->corsAllowedOrigins))));
+    }
+
+    /** @return list<string> lower-case platform hostnames, including the frontend's own host */
+    public function platformHosts(): array
+    {
+        $hosts = array_map(static fn ($h) => strtolower(trim($h)), explode(',', $this->platformDomains));
+        foreach ([$this->frontendUrl, ...$this->allowedOrigins()] as $url) {
+            $host = parse_url($url, PHP_URL_HOST);
+            if (is_string($host)) {
+                $hosts[] = strtolower($host);
+            }
+        }
+
+        return array_values(array_unique(array_filter($hosts)));
     }
 }

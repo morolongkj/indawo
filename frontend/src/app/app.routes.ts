@@ -7,6 +7,7 @@ import {
 } from './core/guards/auth.guards';
 import { TenantShellComponent } from './core/layout/tenant-shell.component';
 import { ForbiddenPage, ModuleUnavailablePage, NotFoundPage } from './core/layout/status-pages';
+import { customDomainHomeGuard } from './core/domains/custom-domain.service';
 
 const reservedPaths = new Set([
   'search',
@@ -25,6 +26,9 @@ const reservedPaths = new Set([
   'operations',
   'documents',
   'reports',
+  'reviews',
+  'help',
+  'how-it-works',
   'notifications',
   'platform',
   'login',
@@ -77,11 +81,18 @@ export const routes: Routes = [
   {
     path: '',
     pathMatch: 'full',
+    canActivate: [customDomainHomeGuard],
     title: 'Indawo · Find places to stay, meet and celebrate',
     loadComponent: () => import('./marketplace/home.page').then((m) => m.MarketplaceHomePage),
   },
   {
+    path: 'how-it-works',
+    title: 'How it works · Indawo',
+    loadComponent: () => import('./marketplace/how-it-works.page').then((m) => m.HowItWorksPage),
+  },
+  {
     path: 'search',
+    canActivate: [customDomainHomeGuard],
     title: 'Search places · Indawo',
     loadComponent: () => import('./marketplace/search.page').then((m) => m.MarketplaceSearchPage),
   },
@@ -171,6 +182,12 @@ export const routes: Routes = [
         loadComponent: () => import('./documents/documents.page').then((m) => m.DocumentsPage),
       },
       {
+        path: 'reviews',
+        canMatch: [moduleGuard('marketplace'), permissionGuard('marketplace.reviews.manage')],
+        title: 'Reviews · Indawo',
+        loadComponent: () => import('./marketplace/reviews.page').then((m) => m.ReviewsPage),
+      },
+      {
         path: 'reports',
         canMatch: [moduleGuard('reporting'), permissionGuard('report.view')],
         title: 'Reports · Indawo',
@@ -192,6 +209,11 @@ export const routes: Routes = [
         path: 'settings',
         canMatch: [moduleGuard('core')],
         loadChildren: () => import('./settings/settings.routes').then((m) => m.SETTINGS_ROUTES),
+      },
+      {
+        path: 'help',
+        title: 'User manual · Indawo',
+        loadComponent: () => import('./help/help.page').then((m) => m.HelpPage),
       },
       {
         path: 'account',

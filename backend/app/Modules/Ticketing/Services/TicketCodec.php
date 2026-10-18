@@ -48,13 +48,22 @@ final class TicketCodec
         return hash_equals(self::sign($tenantId, $parts[1]), $parts[2]) ? $parts[1] : null;
     }
 
+    /**
+     * QR code as a data URI for <img> tags (portal and ticket PDF). PNG when
+     * PHP's GD extension is available; otherwise SVG, which browsers and
+     * dompdf render without any image extension.
+     */
     public static function qrDataUri(string $payload): string
     {
+        $png = extension_loaded('gd');
         $options = new QROptions([
-            'outputType' => QROutputInterface::GDIMAGE_PNG,
+            'outputType' => $png ? QROutputInterface::GDIMAGE_PNG : QROutputInterface::MARKUP_SVG,
             'eccLevel' => EccLevel::M,
             'scale' => 6,
             'outputBase64' => true,
+            // SVG: one path per colour and no light modules keeps the file small and dompdf-friendly.
+            'connectPaths' => true,
+            'drawLightModules' => false,
         ]);
 
         return (new QRCode($options))->render($payload);

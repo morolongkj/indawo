@@ -64,6 +64,7 @@ final class DocumentsModule extends ModuleDefinition
         $routes->group('documents', ['namespace' => 'App\Modules\Documents\Controllers'], static function (RouteCollection $routes): void {
             $routes->get('', 'DocumentsController::index', ['filter' => 'permission:document.view']);
             $routes->post('', 'DocumentsController::upload', ['filter' => 'permission:document.upload']);
+            $routes->get('owners', 'DocumentsController::owners', ['filter' => 'permission:document.upload']);
             $routes->put('(:uuid)', 'DocumentsController::update/$1', ['filter' => 'permission:document.upload']);
             $routes->get('(:uuid)/download', 'DocumentsController::file/$1', ['filter' => 'permission:document.view']);
             $routes->delete('(:uuid)', 'DocumentsController::delete/$1', ['filter' => 'permission:document.delete']);

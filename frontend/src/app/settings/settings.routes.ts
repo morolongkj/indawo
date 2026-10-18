@@ -29,6 +29,12 @@ export const SETTINGS_ROUTES: Routes = [
         loadComponent: () => import('./branding.page').then((m) => m.BrandingSettingsPage),
       },
       {
+        path: 'domains',
+        canMatch: [moduleGuard('organisations'), permissionGuard('organisation.domains')],
+        title: 'Custom domains · Settings',
+        loadComponent: () => import('./domains.page').then((m) => m.DomainsSettingsPage),
+      },
+      {
         path: 'modules',
         canMatch: [permissionGuard('module.view')],
         title: 'Modules · Settings',

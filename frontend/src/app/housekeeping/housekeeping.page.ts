@@ -20,6 +20,34 @@ import {
 } from './housekeeping.service';
 
 type Tab = 'today' | 'rooms' | 'tasks' | 'mine' | 'inspections' | 'records';
+
+/** How each housekeeping status is shown everywhere on this page. */
+export const ROOM_STATUS: Record<HousekeepingStatus, { label: string; icon: string; tone: string }> = {
+  dirty: { label: 'Dirty', icon: 'bi-exclamation-circle', tone: 'danger' },
+  cleaning: { label: 'Cleaning', icon: 'bi-stars', tone: 'info' },
+  needs_inspection: { label: 'Needs inspection', icon: 'bi-clipboard-check', tone: 'warning' },
+  clean: { label: 'Clean', icon: 'bi-check-circle', tone: 'success' },
+  inspected: { label: 'Inspected', icon: 'bi-patch-check', tone: 'success' },
+  out_of_service: { label: 'Out of service', icon: 'bi-tools', tone: 'muted' },
+};
+/** Status changes the API allows (mirrors RoomStatusService::TRANSITIONS). */
+const ROOM_TRANSITIONS: Record<HousekeepingStatus, HousekeepingStatus[]> = {
+  clean: ['inspected', 'dirty', 'cleaning', 'out_of_service'],
+  dirty: ['cleaning', 'out_of_service'],
+  cleaning: ['clean', 'needs_inspection', 'out_of_service'],
+  needs_inspection: ['inspected', 'cleaning', 'out_of_service'],
+  inspected: ['dirty', 'cleaning', 'out_of_service'],
+  out_of_service: ['dirty', 'inspected'],
+};
+/** The obvious next step for a room, offered as a one-tap button. */
+const NEXT_STEP: Partial<Record<HousekeepingStatus, { to: HousekeepingStatus; label: string; icon: string }>> = {
+  dirty: { to: 'cleaning', label: 'Start cleaning', icon: 'bi-play-fill' },
+  cleaning: { to: 'clean', label: 'Mark clean', icon: 'bi-check2' },
+  needs_inspection: { to: 'inspected', label: 'Pass inspection', icon: 'bi-patch-check' },
+  clean: { to: 'inspected', label: 'Mark inspected', icon: 'bi-patch-check' },
+  out_of_service: { to: 'dirty', label: 'Back in service', icon: 'bi-arrow-counterclockwise' },
+};
+const STATUS_ORDER: HousekeepingStatus[] = ['dirty', 'cleaning', 'needs_inspection', 'clean', 'inspected', 'out_of_service'];
 @Component({
   selector: 'app-housekeeping',
   imports: [
@@ -53,6 +81,13 @@ export class HousekeepingPage {
   protected readonly drawer = signal(false);
   protected readonly editor = signal<'task' | 'issue' | 'lost' | null>(null);
   protected readonly roomFilter = signal('');
+  protected readonly roomSearch = signal('');
+  protected readonly floorFilter = signal('');
+  protected readonly statusMeta = ROOM_STATUS;
+  protected readonly statusOrder = STATUS_ORDER;
+  protected readonly attentionStatuses: HousekeepingStatus[] = ['dirty', 'cleaning', 'needs_inspection', 'out_of_service'];
+  protected readonly nextStep = NEXT_STEP;
+  protected readonly updatingRoom = signal<string | null>(null);
   protected readonly canCreate = this.permission.can('housekeeping.tasks.create');
   protected readonly canAssign = this.permission.can('housekeeping.tasks.assign');
   protected readonly canInspect = this.permission.can('housekeeping.inspect');
@@ -62,11 +97,41 @@ export class HousekeepingPage {
   protected readonly canStart = this.permission.can('housekeeping.tasks.start');
   protected readonly canComplete = this.permission.can('housekeeping.tasks.complete');
   protected readonly canUpdateRoom = this.permission.can('housekeeping.room_status.update');
+  /** Rooms matching the search and floor (before the status filter), for the status counts. */
+  private readonly searchedRooms = computed(() => {
+    const term = this.roomSearch().trim().toLowerCase();
+    const floor = this.floorFilter();
+    return this.rooms().filter((r) => (!floor || (r.floor || '') === floor)
+      && (!term || `${r.room_number} ${r.room_type?.name ?? ''}`.toLowerCase().includes(term)));
+  });
+  protected readonly searchedCount = computed(() => this.searchedRooms().length);
   protected readonly filteredRooms = computed(() =>
-    this.roomFilter()
-      ? this.rooms().filter((r) => r.housekeeping.status === this.roomFilter())
-      : this.rooms(),
+    this.roomFilter() ? this.searchedRooms().filter((r) => r.housekeeping.status === this.roomFilter()) : this.searchedRooms(),
   );
+  protected readonly statusCounts = computed(() => {
+    const counts = Object.fromEntries(STATUS_ORDER.map((s) => [s, 0])) as Record<HousekeepingStatus, number>;
+    for (const r of this.searchedRooms()) counts[r.housekeeping.status]++;
+    return counts;
+  });
+  protected readonly floors = computed(() => [...new Set(this.rooms().map((r) => r.floor || ''))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
+  /** Board grouped by floor, so housekeepers can work a corridor at a time. */
+  protected readonly roomsByFloor = computed(() => {
+    const groups = new Map<string, HousekeepingRoom[]>();
+    for (const r of this.filteredRooms()) groups.set(r.floor || '', [...(groups.get(r.floor || '') ?? []), r]);
+    return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([floor, rooms]) => ({ floor, rooms }));
+  });
+  /** Rooms with a guest arriving today that are not ready yet. */
+  protected readonly arrivingRoomIds = computed(() => new Set((this.dashboard()?.urgent_turnarounds ?? []).map((u) => u.room.id)));
+  protected readonly readiness = computed(() => {
+    const d = this.dashboard();
+    if (!d) return null;
+    const total = STATUS_ORDER.reduce((n, s) => n + (d.rooms[s] ?? 0), 0);
+    const ready = (d.rooms.clean ?? 0) + (d.rooms.inspected ?? 0);
+    return {
+      total, ready, percent: total ? Math.round((ready / total) * 100) : 0,
+      segments: STATUS_ORDER.map((s) => ({ status: s, count: d.rooms[s] ?? 0, percent: total ? ((d.rooms[s] ?? 0) / total) * 100 : 0 })).filter((x) => x.count > 0),
+    };
+  });
   protected readonly inspectionTasks = computed(() =>
     this.tasks().filter((t) => t.status === 'completed'),
   );
@@ -247,13 +312,38 @@ export class HousekeepingPage {
     });
   }
   protected updateRoom(room: HousekeepingRoom, status: HousekeepingStatus): void {
+    if (!status || status === room.housekeeping.status) return;
+    this.updatingRoom.set(room.id);
     this.api.updateRoom(room.id, status).subscribe({
       next: () => {
-        this.toast.success('Room status updated.');
+        this.updatingRoom.set(null);
+        this.toast.success(`Room ${room.room_number} is now ${ROOM_STATUS[status].label.toLowerCase()}.`);
         this.load();
       },
-      error: (e) => this.toast.error(errorMessage(e)),
+      error: (e) => { this.updatingRoom.set(null); this.toast.error(errorMessage(e)); },
     });
+  }
+  /** Other status changes the API allows for this room (the next step is offered as a button). */
+  protected otherMoves(room: HousekeepingRoom): HousekeepingStatus[] {
+    const next = NEXT_STEP[room.housekeeping.status]?.to;
+    return ROOM_TRANSITIONS[room.housekeeping.status].filter((s) => s !== next);
+  }
+  /** Today cards jump to the board, filtered. */
+  protected openBoard(status: HousekeepingStatus | ''): void {
+    this.roomFilter.set(status);
+    this.setTab('rooms');
+  }
+  protected workloadPercent(row: { assigned: number; completed: number }): number {
+    return row.assigned ? Math.round((row.completed / row.assigned) * 100) : 0;
+  }
+  /** "12 min ago", "3 h ago", "2 days ago". */
+  protected ago(value: string | null): string {
+    if (!value) return '';
+    const minutes = Math.max(0, Math.round((Date.now() - new Date(value.replace(' ', 'T')).getTime()) / 60000));
+    if (minutes < 60) return `${minutes} min ago`;
+    if (minutes < 1440) return `${Math.round(minutes / 60)} h ago`;
+    const days = Math.round(minutes / 1440);
+    return `${days} day${days === 1 ? '' : 's'} ago`;
   }
   protected roomName(id: string): string {
     return this.rooms().find((r) => r.id === id)?.room_number ?? 'Room';

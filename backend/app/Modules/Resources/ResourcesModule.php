@@ -104,6 +104,7 @@ final class ResourcesModule extends ModuleDefinition
             $routes->put('resources/(:uuid)', 'ResourcesController::update/$1', $manage);
             $routes->delete('resources/(:uuid)', 'ResourcesController::delete/$1', $manage);
             $routes->post('resources/(:uuid)/images', 'ResourcesController::addImage/$1', $manage);
+            $routes->put('resources/(:uuid)/images/order', 'ResourcesController::reorderImages/$1', $manage);
             $routes->delete('resources/(:uuid)/images/(:num)', 'ResourcesController::removeImage/$1/$2', $manage);
             $routes->get('resources/(:uuid)/price-rules', 'ResourcesController::priceRules/$1', $view);
             $routes->post('resources/(:uuid)/price-rules', 'ResourcesController::createPriceRule/$1', $manage);

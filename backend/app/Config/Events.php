@@ -62,6 +62,10 @@ Events::on('accommodation.roomCheckedOut', [HousekeepingIntegration::class, 'che
 // Stays follow their booking when it is confirmed (e.g. by a deposit) or cancelled elsewhere.
 Events::on('booking.statusChanged', [\App\Modules\Accommodation\Services\AccommodationIntegration::class, 'onBookingStatusChanged']);
 
+// Catering ordered with a public package booking follows that booking
+// (registered before Finance so automatic invoices include the meals).
+Events::on('booking.statusChanged', [\App\Modules\Catering\Services\CateringOrderService::class, 'onBookingStatusChanged']);
+
 // Finance consumes booking lifecycle changes (optional automatic invoicing).
 Events::on('booking.statusChanged', [\App\Modules\Finance\Services\FinanceIntegration::class, 'onBookingStatusChanged']);
 

@@ -47,4 +47,17 @@ describe('BookingsService', () => {
     expect(request.request.params.has('branch_id')).toBe(false);
     request.flush({ success: true, message: '', data: [], errors: [], meta: { pagination: { page: 2, per_page: 25, total: 0, last_page: 1 } } });
   });
+
+  it('creates and cancels recurring series through the series endpoints', () => {
+    const input = { customer_id: 'c1', title: 'Weekly class', items: [{ resource_id: 'r1', start: '2026-11-02 09:00', end: '2026-11-02 10:00', quantity: 1 }], recurrence: { frequency: 'weekly' as const, interval: 1, count: 6 }, skip_unavailable: true };
+    service.previewSeries(input).subscribe();
+    const preview = backend.expectOne(api.url('booking-series/preview'));
+    expect(preview.request.body.recurrence).toEqual({ frequency: 'weekly', interval: 1, count: 6 });
+    preview.flush({ success: true, message: '', data: {}, errors: [] });
+
+    service.cancelSeries('s1', 'Term ended', '2026-12-01').subscribe();
+    const cancel = backend.expectOne(api.url('booking-series/s1/cancel'));
+    expect(cancel.request.body).toEqual({ reason: 'Term ended', from: '2026-12-01' });
+    cancel.flush({ success: true, message: '', data: {}, errors: [] });
+  });
 });

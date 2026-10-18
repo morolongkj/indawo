@@ -38,13 +38,16 @@ final class PdfRenderer
         $logo = null;
         $path = $tenant['logo_path'] ?? null;
         if (is_string($path) && $path !== '' && ! str_contains($path, '..')) {
-            foreach ([FCPATH . $path, WRITEPATH . $path] as $file) {
-                if (is_file($file) && filesize($file) < 1_500_000) {
-                    $mime = mime_content_type($file) ?: 'image/png';
-                    if (in_array($mime, ['image/png', 'image/jpeg', 'image/gif'], true)) {
-                        $logo = 'data:' . $mime . ';base64,' . base64_encode((string) file_get_contents($file));
-                    }
-                    break;
+            try {
+                $bytes = service('storage')->public()->read($path);
+            } catch (\Throwable $e) {
+                log_message('warning', 'PDF logo unavailable: {message}', ['message' => $e->getMessage()]);
+                $bytes = null;
+            }
+            if ($bytes !== null && strlen($bytes) < 1_500_000) {
+                $mime = (new \finfo(FILEINFO_MIME_TYPE))->buffer($bytes) ?: 'image/png';
+                if (in_array($mime, ['image/png', 'image/jpeg', 'image/gif'], true)) {
+                    $logo = 'data:' . $mime . ';base64,' . base64_encode($bytes);
                 }
             }
         }

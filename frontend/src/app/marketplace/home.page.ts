@@ -46,6 +46,7 @@ export class MarketplaceHomePage {
   protected readonly gatheringCarousel = viewChild<ElementRef<HTMLElement>>('gatheringCarousel');
   protected readonly stayCarousel = viewChild<ElementRef<HTMLElement>>('stayCarousel');
   protected readonly categoryCarousel = viewChild<ElementRef<HTMLElement>>('categoryCarousel');
+  protected readonly eventCarousel = viewChild<ElementRef<HTMLElement>>('eventCarousel');
   protected readonly searchForm = this.fb.nonNullable.group({
     location: [''],
     start: [''],
@@ -123,6 +124,9 @@ export class MarketplaceHomePage {
   }
   protected scrollStays(direction: -1 | 1): void {
     this.scrollCarousel(this.stayCarousel(), direction);
+  }
+  protected scrollEvents(direction: -1 | 1): void {
+    this.scrollCarousel(this.eventCarousel(), direction);
   }
   protected scrollCategories(direction: -1 | 1): void {
     this.scrollCarousel(this.categoryCarousel(), direction);

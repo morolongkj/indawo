@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Subject, debounceTime, distinctUntilChanged } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Pagination } from '../core/models/api.models';
 import { PermissionService } from '../core/services/permission.service';
 import { ToastService } from '../core/services/toast.service';
 import { ConfirmService } from '../shared/components/confirm-dialog.component';
+import { RecordDocumentsComponent } from '../documents/record-documents.component';
 import { DrawerComponent } from '../shared/components/drawer.component';
 import { EmptyStateComponent } from '../shared/components/empty-state.component';
 import { FieldErrorComponent } from '../shared/components/field-error.component';
@@ -18,13 +20,13 @@ import { Customer, CustomerInput, CustomerStatus, CustomerType, CustomersService
 
 @Component({
   selector: 'app-customers-page',
-  imports: [ReactiveFormsModule, PageHeaderComponent, PaginationComponent, StatusBadgeComponent, TableSkeletonComponent, EmptyStateComponent, DrawerComponent, FieldErrorComponent],
+  imports: [ReactiveFormsModule, RouterLink, PageHeaderComponent, PaginationComponent, StatusBadgeComponent, TableSkeletonComponent, EmptyStateComponent, DrawerComponent, FieldErrorComponent, RecordDocumentsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './customers.page.html',
 })
 export class CustomersPage {
   private readonly service = inject(CustomersService); private readonly toast = inject(ToastService); private readonly confirm = inject(ConfirmService); private readonly permissions = inject(PermissionService); private readonly fb = inject(FormBuilder);
-  protected readonly canCreate = this.permissions.can('customer.create'); protected readonly canUpdate = this.permissions.can('customer.update'); protected readonly canDelete = this.permissions.can('customer.delete');
+  protected readonly canCreate = this.permissions.can('customer.create'); protected readonly canUpdate = this.permissions.can('customer.update'); protected readonly canDelete = this.permissions.can('customer.delete'); protected readonly canMerge = this.permissions.can('customer.merge');
   protected readonly items = signal<Customer[]>([]); protected readonly pagination = signal<Pagination | null>(null); protected readonly loading = signal(true); protected readonly saving = signal(false); protected readonly page = signal(1); protected readonly search = signal(''); protected readonly typeFilter = signal(''); protected readonly statusFilter = signal(''); protected readonly drawerOpen = signal(false); protected readonly editing = signal<Customer | null>(null);
   private readonly searchInput = new Subject<string>();
   protected readonly form = this.fb.nonNullable.group({

@@ -13,12 +13,28 @@ final class PublicMarketplaceController extends ApiController
     public function search(): ResponseInterface
     {
         $query = $this->validated([
-            'intent' => 'permit_empty|in_list[stays,venues,events]', 'location' => 'permit_empty|string|max_length[100]',
+            'intent' => 'permit_empty|in_list[all,stays,venues,events]', 'location' => 'permit_empty|string|max_length[100]',
             'start' => 'permit_empty|string|max_length[25]', 'end' => 'permit_empty|string|max_length[25]',
             'guests' => 'permit_empty|is_natural', 'adults' => 'permit_empty|is_natural_no_zero',
             'children' => 'permit_empty|is_natural', 'rooms' => 'permit_empty|is_natural_no_zero',
             'category' => 'permit_empty|string|max_length[100]', 'page' => 'permit_empty|is_natural_no_zero',
             'date' => 'permit_empty|valid_date[Y-m-d]', 'event_type' => 'permit_empty|alpha_dash', 'venue_type' => 'permit_empty|string|max_length[100]',
+            'near_lat' => 'permit_empty|decimal|greater_than_equal_to[-90]|less_than_equal_to[90]',
+            'near_lng' => 'permit_empty|decimal|greater_than_equal_to[-180]|less_than_equal_to[180]',
+            'radius_km' => 'permit_empty|decimal|greater_than[0]|less_than_equal_to[1000]',
+            'min_rating' => 'permit_empty|in_list[1,2,3,4,5]',
+            'sort' => 'permit_empty|in_list[recommended,rating,distance,price,price_asc,price_desc,date]',
+            'event_types' => 'permit_empty|string|max_length[300]',
+            'date_to' => 'permit_empty|valid_date[Y-m-d]',
+            'free' => 'permit_empty|bool_like',
+            'per_page' => 'permit_empty|in_list[12,24,48]',
+            'types' => 'permit_empty|string|max_length[500]',
+            'amenities' => 'permit_empty|string|max_length[500]',
+            'price_min' => 'permit_empty|decimal|greater_than_equal_to[0]',
+            'price_max' => 'permit_empty|decimal|greater_than_equal_to[0]',
+            'free_cancellation' => 'permit_empty|bool_like',
+            'breakfast' => 'permit_empty|bool_like',
+            'instant' => 'permit_empty|bool_like',
         ], $this->request->getGet() ?? []);
         return $this->ok($this->service()->search($query));
     }

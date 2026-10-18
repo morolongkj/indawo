@@ -38,7 +38,7 @@ final class BookingService
     public function paginate(array $params, array $filters = []): array
     {
         $model = new BookingModel();
-        foreach (['branch_id', 'customer_id', 'status', 'source'] as $field) {
+        foreach (['branch_id', 'customer_id', 'status', 'source', 'series_id'] as $field) {
             if (! empty($filters[$field])) {
                 $model->where($field, $filters[$field]);
             }

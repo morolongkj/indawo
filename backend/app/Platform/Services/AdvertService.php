@@ -123,22 +123,22 @@ final class AdvertService
         }
         $dir = 'uploads/platform/adverts';
         $name = bin2hex(random_bytes(16)) . '.' . $allowed[$mime];
-        $file->move(FCPATH . $dir, $name);
+        service('storage')->public()->putFile($dir . '/' . $name, $file->getTempName(), $mime);
 
         return $dir . '/' . $name;
     }
 
     private function removeManagedFile(?string $path): void
     {
-        if ($path && str_starts_with($path, 'uploads/platform/adverts/') && ! str_contains($path, '..') && is_file(FCPATH . $path)) {
-            @unlink(FCPATH . $path);
+        if (\App\Core\Storage\StoragePath::within($path, 'uploads/platform/adverts/')) {
+            service('storage')->public()->delete($path);
         }
     }
 
     private function present(array $advert): array
     {
-        $advert['image_url'] = base_url($advert['image_path']);
-        $advert['mobile_image_url'] = $advert['mobile_image_path'] ? base_url($advert['mobile_image_path']) : null;
+        $advert['image_url'] = service('storage')->publicUrl($advert['image_path']);
+        $advert['mobile_image_url'] = service('storage')->publicUrl($advert['mobile_image_path']);
         $advert['click_through_rate'] = (int) ($advert['impressions'] ?? 0) > 0 ? round((int) $advert['clicks'] / (int) $advert['impressions'] * 100, 2) : 0;
 
         return $advert;

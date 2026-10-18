@@ -46,7 +46,7 @@ class PlatformSeeder extends Seeder
                 'price_monthly' => 79, 'price_yearly' => 790, 'currency' => 'USD', 'trial_days' => 14,
                 'max_users' => 25, 'max_branches' => 3, 'max_storage_mb' => 10240, 'max_monthly_transactions' => 5000,
                 'modules'  => ['customers', 'resources', 'bookings', 'reporting', 'accommodation', 'housekeeping', 'events', 'catering', 'finance', 'payments', 'documents', 'notifications'],
-                'features' => ['public_booking' => true, 'guest_checkout' => true, 'custom_branding' => true, 'automatic_invoices' => true, 'email_notifications' => true],
+                'features' => ['public_booking' => true, 'guest_checkout' => true, 'custom_branding' => true, 'custom_domains' => true, 'automatic_invoices' => true, 'email_notifications' => true],
             ],
             [
                 'code' => 'enterprise', 'name' => 'Enterprise', 'sort_order' => 3,
@@ -58,7 +58,7 @@ class PlatformSeeder extends Seeder
                     static fn ($k) => ! service('moduleRegistry')->get($k)->isCore(),
                 )),
                 'features' => [
-                    'public_booking' => true, 'guest_checkout' => true, 'recurring_bookings' => true, 'custom_branding' => true,
+                    'public_booking' => true, 'guest_checkout' => true, 'recurring_bookings' => true, 'custom_branding' => true, 'custom_domains' => true,
                     'automatic_invoices' => true, 'email_notifications' => true, 'api_access' => true, 'ticket_refunds' => true,
                     'online_payments' => true, 'early_checkin' => true, 'late_checkout' => true,
                 ],

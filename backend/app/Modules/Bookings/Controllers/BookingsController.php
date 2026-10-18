@@ -43,6 +43,7 @@ final class BookingsController extends ApiController
         $filters = $this->validated([
             'branch_id' => 'permit_empty|is_uuid',
             'customer_id' => 'permit_empty|is_uuid',
+            'series_id' => 'permit_empty|is_uuid',
             'status' => 'permit_empty|in_list[' . implode(',', BookingModel::STATUSES) . ']',
             'source' => 'permit_empty|in_list[' . implode(',', BookingModel::SOURCES) . ']',
             'from' => 'permit_empty|valid_date[Y-m-d]',

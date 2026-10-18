@@ -49,7 +49,10 @@ final class QuotationService
         $model = new QuotationModel();
         foreach (['branch_id', 'customer_id', 'booking_id', 'event_id', 'status'] as $field) {
             if (! empty($filters[$field])) {
-                $model->where($field, $filters[$field]);
+                // "open" = waiting for the customer's answer (sent or viewed).
+                $field === 'status' && $filters[$field] === 'open'
+                    ? $model->whereIn('status', QuotationModel::OPEN_STATUSES)
+                    : $model->where($field, $filters[$field]);
             }
         }
         $page = Paginator::paginate($model, $params, ['quotation_number', 'title'], ['quotation_number', 'title', 'status', 'total', 'valid_until', 'created_at']);

@@ -82,4 +82,14 @@ final class DocumentsController extends ApiController
             'visibility' => 'permit_empty|in_list[internal,customer]', 'notes' => 'permit_empty|string|max_length[500]',
         ];
     }
+
+    public function owners(): ResponseInterface
+    {
+        $data = $this->validated([
+            'owner_type' => 'required|in_list[' . implode(',', DocumentModel::OWNER_TYPES) . ']',
+            'search' => 'permit_empty|string|max_length[100]',
+        ], $this->request->getGet() ?? []);
+
+        return $this->ok(DocumentService::make()->owners($data['owner_type'], $data['search'] ?? null));
+    }
 }

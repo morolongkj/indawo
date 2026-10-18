@@ -2,11 +2,13 @@ import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../core/services/api.service';
+import { ModuleService } from '../core/services/module.service';
 import { ToastService } from '../core/services/toast.service';
 import { DrawerComponent } from '../shared/components/drawer.component';
 import { errorMessage } from '../shared/utils/form-errors';
 
-interface Component_ { component_type: string; description: string; quantity: number; }
+interface Component_ { component_type: string; description: string; quantity: number; reference_id?: string | null; }
+interface LinkOption { id: string; name: string; }
 interface BookingPackage { id: string; name: string; description: string | null; package_type: string; pricing_type: string; price: number; currency: string; minimum_quantity: number; is_public: number; active: number; components: Component_[]; }
 
 /** Reusable packages (Wedding, Conference, Retreat) added to quotations at a server-side price. */
@@ -33,12 +35,20 @@ interface BookingPackage { id: string; name: string; description: string | null;
         <div class="col-12"><label class="form-label" for="bd">Description</label><textarea id="bd" class="form-control" rows="2" [(ngModel)]="draft.description"></textarea></div>
         <div class="col-12"><div class="in-section-title mt-0">Included</div>
           @for (c of draft.components; track $index; let i = $index) {
-            <div class="row g-2 mb-1"><div class="col-4"><select class="form-select form-select-sm" [(ngModel)]="c.component_type" aria-label="Component type">@for (t of ['resource', 'room_type', 'meal_package', 'equipment', 'service', 'extra']; track t) { <option [value]="t">{{ t.replace('_', ' ') }}</option> }</select></div>
+            <div class="row g-2 mb-1 component-row"><div class="col-4"><select class="form-select form-select-sm" [(ngModel)]="c.component_type" (ngModelChange)="c.reference_id = null" aria-label="Component type">@for (t of ['resource', 'room_type', 'meal_package', 'equipment', 'service', 'extra']; track t) { <option [value]="t">{{ t.replace('_', ' ') }}</option> }</select></div>
               <div class="col-5"><input class="form-control form-control-sm" [(ngModel)]="c.description" placeholder="Main hall (full day)" aria-label="Description" /></div>
               <div class="col-2"><input type="number" min="1" class="form-control form-control-sm" [(ngModel)]="c.quantity" aria-label="Quantity" /></div>
-              <div class="col-1"><button class="btn btn-sm btn-link text-danger" (click)="draft.components.splice(i, 1)" aria-label="Remove"><i class="bi bi-x-lg"></i></button></div></div>
+              <div class="col-1"><button class="btn btn-sm btn-link text-danger" (click)="draft.components.splice(i, 1)" aria-label="Remove"><i class="bi bi-x-lg"></i></button></div>
+              @if (linkOptions(c.component_type); as options) {
+                <div class="col-11 offset-0"><select class="form-select form-select-sm" [ngModel]="c.reference_id ?? ''" (ngModelChange)="c.reference_id = $event || null" [attr.aria-label]="'Linked ' + c.component_type.replace('_', ' ')">
+                  <option value="">Not linked (description only)</option>
+                  @for (o of options; track o.id) { <option [value]="o.id">Linked to: {{ o.name }}</option> }
+                </select></div>
+              }
+            </div>
           }
-          <button class="btn btn-sm btn-outline-secondary" (click)="draft.components.push({ component_type: 'service', description: '', quantity: 1 })">Add component</button></div>
+          <button class="btn btn-sm btn-outline-secondary" (click)="draft.components.push({ component_type: 'service', description: '', quantity: 1, reference_id: null })">Add component</button>
+          <div class="form-text">Link venues, equipment and room types to the real resource so online package requests check availability and reserve it for the customer's dates.</div></div>
         <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="ba" [(ngModel)]="draft.active" /><label class="form-check-label" for="ba">Active</label></div><div class="form-check"><input class="form-check-input" type="checkbox" id="bpub" [(ngModel)]="draft.is_public" /><label class="form-check-label" for="bpub">Show on public pages</label></div></div>
       </div>
       <div drawer-footer><button class="btn btn-primary" [disabled]="!draft.name" (click)="save()">Save package</button></div>
@@ -52,7 +62,26 @@ export class BookingPackagesPage {
   protected readonly open = signal(false);
   protected draft = this.blank();
 
-  constructor() { this.load(); }
+  private readonly modules = inject(ModuleService);
+  protected readonly resources = signal<LinkOption[]>([]);
+  protected readonly roomTypes = signal<LinkOption[]>([]);
+  protected readonly mealPackages = signal<LinkOption[]>([]);
+
+  constructor() {
+    this.load();
+    // Things a component can be linked to (only for modules the organisation uses).
+    this.api.get<{ id: string; name: string }[]>('resources', { per_page: 100, status: 'active' }).subscribe({ next: (r) => this.resources.set(r.map(({ id, name }) => ({ id, name }))), error: () => undefined });
+    if (this.modules.isEnabled('accommodation')) this.api.get<{ id: string; name: string }[]>('accommodation/room-types').subscribe({ next: (r) => this.roomTypes.set(r.map(({ id, name }) => ({ id, name }))), error: () => undefined });
+    if (this.modules.isEnabled('catering')) this.api.get<{ id: string; name: string }[]>('catering/packages').subscribe({ next: (r) => this.mealPackages.set(r.map(({ id, name }) => ({ id, name }))), error: () => undefined });
+  }
+
+  /** Options for the "Linked to" select; null when this component type cannot be linked. */
+  protected linkOptions(type: string): LinkOption[] | null {
+    if (type === 'resource' || type === 'equipment') return this.resources();
+    if (type === 'room_type') return this.modules.isEnabled('accommodation') ? this.roomTypes() : null;
+    if (type === 'meal_package') return this.modules.isEnabled('catering') ? this.mealPackages() : null;
+    return null;
+  }
 
   private load(): void { this.api.get<BookingPackage[]>('booking-packages').subscribe({ next: (p) => this.packages.set(p), error: (e) => this.toast.error(errorMessage(e)) }); }
 

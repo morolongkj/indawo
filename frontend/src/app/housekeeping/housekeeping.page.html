@@ -38,139 +38,154 @@
 @if (loading()) {
   <div class="py-5 text-center"><span class="spinner-border text-primary"></span></div>
 } @else if (tab() === 'today' && dashboard(); as d) {
-  <section class="metrics">
-    <article class="danger">
-      <span>Dirty rooms</span><strong>{{ d.rooms.dirty }}</strong
-      ><i class="bi bi-exclamation-circle"></i>
-    </article>
-    <article>
-      <span>Cleaning</span><strong>{{ d.rooms.cleaning }}</strong
-      ><i class="bi bi-stars"></i>
-    </article>
-    <article class="warning">
-      <span>Awaiting inspection</span><strong>{{ d.rooms.needs_inspection }}</strong
-      ><i class="bi bi-clipboard-check"></i>
-    </article>
-    <article class="success">
-      <span>Ready rooms</span><strong>{{ d.rooms.inspected }}</strong
-      ><i class="bi bi-check-circle"></i>
-    </article>
-    <article>
-      <span>Out of service</span><strong>{{ d.rooms.out_of_service }}</strong
-      ><i class="bi bi-tools"></i>
-    </article>
-    <article>
-      <span>Unassigned tasks</span><strong>{{ d.tasks.unassigned }}</strong
-      ><i class="bi bi-person-plus"></i>
-    </article>
+  @if (readiness(); as r) {
+    <section class="readiness card" aria-label="Room readiness">
+      <div class="readiness-head">
+        <div>
+          <span class="eyebrow">Room readiness</span>
+          <div class="readiness-figure"><strong>{{ r.ready }}</strong><span>of {{ r.total }} rooms ready</span></div>
+        </div>
+        <div class="readiness-percent" [class.good]="r.percent >= 80" [class.low]="r.percent < 50">{{ r.percent }}%</div>
+      </div>
+      <div class="readiness-bar" role="img" [attr.aria-label]="r.ready + ' of ' + r.total + ' rooms ready'">
+        @for (seg of r.segments; track seg.status) {
+          <span [class]="'seg tone-' + statusMeta[seg.status].tone + (seg.status === 'inspected' ? ' strong' : '')" [style.width.%]="seg.percent" [title]="statusMeta[seg.status].label + ': ' + seg.count"></span>
+        }
+      </div>
+      <div class="readiness-legend">
+        @for (seg of r.segments; track seg.status) {
+          <button type="button" (click)="openBoard(seg.status)"><i [class]="'dot tone-' + statusMeta[seg.status].tone + (seg.status === 'inspected' ? ' strong' : '')"></i>{{ statusMeta[seg.status].label }} <b>{{ seg.count }}</b></button>
+        }
+      </div>
+    </section>
+  }
+
+  <section class="hk-cards" aria-label="Rooms needing attention">
+    @for (status of attentionStatuses; track status) {
+      <button type="button" class="hk-card" [class]="'hk-card tone-' + statusMeta[status].tone" [class.is-zero]="!d.rooms[status]" (click)="openBoard(status)">
+        <span class="hk-icon"><i class="bi" [class]="statusMeta[status].icon"></i></span>
+        <span class="hk-label">{{ status === 'needs_inspection' ? 'Awaiting inspection' : statusMeta[status].label }}</span>
+        <strong>{{ d.rooms[status] }}</strong>
+        <span class="hk-meta">{{ d.rooms[status] === 1 ? 'room' : 'rooms' }} · view on board <i class="bi bi-arrow-right"></i></span>
+      </button>
+    }
+    <button type="button" class="hk-card tone-primary" [class.is-zero]="!d.tasks.unassigned" (click)="setTab('tasks')">
+      <span class="hk-icon"><i class="bi bi-person-plus"></i></span>
+      <span class="hk-label">Unassigned tasks</span>
+      <strong>{{ d.tasks.unassigned }}</strong>
+      <span class="hk-meta">{{ d.tasks.unassigned ? 'need a housekeeper' : 'all tasks assigned' }}</span>
+    </button>
   </section>
+
   <div class="today-grid">
     <section class="card">
-      <div class="card-header"><strong>Today</strong></div>
-      <div class="today-numbers">
-        <div>
-          <strong>{{ d.today.check_outs }}</strong
-          ><span>Departures</span>
-        </div>
-        <div>
-          <strong>{{ d.today.arrivals }}</strong
-          ><span>Arrivals</span>
-        </div>
-        <div>
-          <strong>{{ d.tasks.in_progress }}</strong
-          ><span>In cleaning</span>
-        </div>
+      <div class="card-header"><strong>Today's movements</strong></div>
+      <div class="movements">
+        <div><span class="mv-icon departures"><i class="bi bi-box-arrow-right"></i></span><strong>{{ d.today.check_outs }}</strong><small>Departures</small><em>rooms to turn around</em></div>
+        <div><span class="mv-icon arrivals"><i class="bi bi-box-arrow-in-right"></i></span><strong>{{ d.today.arrivals }}</strong><small>Arrivals</small><em>rooms needed ready</em></div>
+        <div><span class="mv-icon cleaning"><i class="bi bi-stars"></i></span><strong>{{ d.tasks.in_progress }}</strong><small>Being cleaned</small><em>tasks in progress</em></div>
       </div>
     </section>
     <section class="card">
-      <div class="card-header d-flex justify-content-between">
-        <strong>Urgent turnarounds</strong
-        ><span class="badge bg-danger">{{ d.urgent_turnarounds.length }}</span>
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <strong>Urgent turnarounds</strong>
+        @if (d.urgent_turnarounds.length) { <span class="badge rounded-pill bg-danger">{{ d.urgent_turnarounds.length }}</span> }
       </div>
       <div class="list-group list-group-flush">
         @for (item of d.urgent_turnarounds; track item.room.id) {
-          <div class="list-group-item d-flex align-items-center gap-3">
+          <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-3" (click)="openBoard(item.room.housekeeping.status)">
             <span class="room-number">{{ item.room.room_number }}</span>
-            <div>
-              <strong>{{ item.room.room_type.name }}</strong
-              ><small class="d-block text-danger"
-                >Arrival {{ item.next_arrival_at | date: 'shortTime' }} ·
-                {{ item.room.housekeeping.status.replace('_', ' ') }}</small
-              >
+            <div class="flex-grow-1">
+              <strong>{{ item.room.room_type.name }}</strong>
+              <small class="d-block text-muted-2">Guest arriving {{ item.next_arrival_at | date: 'shortTime' }}</small>
             </div>
-          </div>
+            <span class="status-pill" [class]="'status-pill tone-' + statusMeta[item.room.housekeeping.status].tone"><i class="bi" [class]="statusMeta[item.room.housekeeping.status].icon"></i>{{ statusMeta[item.room.housekeeping.status].label }}</span>
+          </button>
         } @empty {
-          <div class="empty">No urgent room turnarounds.</div>
+          <div class="empty-ok"><i class="bi bi-check2-circle"></i><div><strong>No urgent turnarounds</strong><small>Every room with an arrival today is ready.</small></div></div>
         }
       </div>
     </section>
   </div>
+
   <section class="card mt-3">
     <div class="card-header"><strong>Staff workload</strong></div>
     <div class="workload">
       @for (row of d.workload; track row.user.id) {
-        <div>
-          <span class="avatar">{{ row.user.name.charAt(0) }}</span
-          ><strong>{{ row.user.name }}</strong
-          ><small
-            >{{ row.assigned }} assigned · {{ row.completed }} completed ·
-            {{ row.in_progress }} active</small
-          >
+        <div class="worker">
+          <span class="avatar">{{ row.user.name.charAt(0) }}</span>
+          <div class="worker-body">
+            <div class="d-flex justify-content-between gap-2"><strong>{{ row.user.name }}</strong><small>{{ row.completed }}/{{ row.assigned }} done</small></div>
+            <div class="worker-bar" role="progressbar" [attr.aria-valuenow]="workloadPercent(row)" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="row.user.name + ' progress'"><span [style.width.%]="workloadPercent(row)"></span></div>
+            <small>@if (row.in_progress) { <span class="text-primary">{{ row.in_progress }} in progress</span> · } {{ row.assigned - row.completed - row.in_progress }} waiting</small>
+          </div>
         </div>
       } @empty {
-        <div class="empty">No assigned work yet.</div>
+        <div class="empty">No work assigned yet.</div>
       }
     </div>
   </section>
 } @else if (tab() === 'rooms') {
   <div class="board-toolbar">
-    <div class="filter-pills">
-      <button [class.active]="!roomFilter()" (click)="roomFilter.set('')">All</button>
-      @for (
-        status of ['dirty', 'cleaning', 'needs_inspection', 'inspected', 'out_of_service'];
-        track status
-      ) {
-        <button [class.active]="roomFilter() === status" (click)="roomFilter.set(status)">
-          {{ status.replace('_', ' ') }}
+    <div class="board-search">
+      <div class="input-group input-group-sm">
+        <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+        <input class="form-control" type="search" placeholder="Room number or type" [value]="roomSearch()" (input)="roomSearch.set($any($event.target).value)" aria-label="Search rooms" />
+      </div>
+      @if (floors().length > 1) {
+        <select class="form-select form-select-sm" (change)="floorFilter.set($any($event.target).value)" aria-label="Floor">
+          <option value="" [selected]="!floorFilter()">All floors</option>
+          @for (f of floors(); track f) { <option [value]="f" [selected]="floorFilter() === f">{{ f ? 'Floor ' + f : 'No floor' }}</option> }
+        </select>
+      }
+    </div>
+    <div class="filter-pills" role="group" aria-label="Filter by status">
+      <button type="button" [class.active]="!roomFilter()" (click)="roomFilter.set('')">All <b>{{ searchedCount() }}</b></button>
+      @for (status of statusOrder; track status) {
+        <button type="button" [class.active]="roomFilter() === status" [disabled]="!statusCounts()[status] && roomFilter() !== status" (click)="roomFilter.set(status)">
+          <i [class]="'dot tone-' + statusMeta[status].tone + (status === 'inspected' ? ' strong' : '')"></i>{{ statusMeta[status].label }} <b>{{ statusCounts()[status] }}</b>
         </button>
       }
     </div>
   </div>
-  <section class="room-board">
-    @for (room of filteredRooms(); track room.id) {
-      <article [class]="'room-tile ' + room.housekeeping.status">
-        <div class="d-flex justify-content-between">
-          <span class="room-number">{{ room.room_number }}</span
-          ><app-status-badge [status]="room.housekeeping.status" />
-        </div>
-        <strong>{{ room.room_type.name }}</strong
-        ><small>Floor {{ room.floor || '—' }} · {{ room.status.replace('_', ' ') }}</small>
-        @if (canUpdateRoom) {
-          <select
-            class="form-select form-select-sm mt-3"
-            [value]="room.housekeeping.status"
-            (change)="updateRoom(room, $any($event.target).value)"
-          >
-            @for (
-              status of [
-                'clean',
-                'dirty',
-                'cleaning',
-                'needs_inspection',
-                'inspected',
-                'out_of_service',
-              ];
-              track status
-            ) {
-              <option [value]="status">{{ status.replace('_', ' ') }}</option>
-            }
-          </select>
-        }
-      </article>
-    } @empty {
-      <div class="empty">No rooms match this filter.</div>
-    }
-  </section>
+
+  @for (group of roomsByFloor(); track group.floor) {
+    @if (roomsByFloor().length > 1) { <h3 class="floor-heading">{{ group.floor ? 'Floor ' + group.floor : 'No floor set' }} <span>{{ group.rooms.length }} rooms</span></h3> }
+    <section class="room-board">
+      @for (room of group.rooms; track room.id) {
+        <article class="room-tile" [class]="'room-tile tone-' + statusMeta[room.housekeeping.status].tone + (room.housekeeping.status === 'inspected' ? ' strong' : '')">
+          <div class="tile-head">
+            <span class="room-number">{{ room.room_number }}</span>
+            <span class="status-pill" [class]="'status-pill tone-' + statusMeta[room.housekeeping.status].tone"><i class="bi" [class]="statusMeta[room.housekeeping.status].icon"></i>{{ statusMeta[room.housekeeping.status].label }}</span>
+          </div>
+          <strong class="tile-type">{{ room.room_type.name }}</strong>
+          <div class="tile-tags">
+            <span><i class="bi" [class.bi-door-closed]="room.status !== 'occupied'" [class.bi-person-fill]="room.status === 'occupied'"></i>{{ room.status === 'occupied' ? 'Occupied' : room.status === 'reserved' ? 'Reserved' : room.status === 'available' ? 'Vacant' : 'Unavailable' }}</span>
+            @if (arrivingRoomIds().has(room.id)) { <span class="arriving"><i class="bi bi-alarm"></i>Arrival today</span> }
+          </div>
+          @if (room.housekeeping.last_inspected_at && room.housekeeping.status === 'inspected') { <small class="tile-meta"><i class="bi bi-clock-history"></i> Inspected {{ ago(room.housekeeping.last_inspected_at) }}</small> }
+          @else if (room.housekeeping.last_cleaned_at) { <small class="tile-meta"><i class="bi bi-clock-history"></i> Cleaned {{ ago(room.housekeeping.last_cleaned_at) }}</small> }
+          @if (canUpdateRoom) {
+            <div class="tile-actions">
+              @if (nextStep[room.housekeeping.status]; as step) {
+                <button type="button" class="btn btn-sm btn-primary" [disabled]="updatingRoom() === room.id" (click)="updateRoom(room, step.to)">
+                  @if (updatingRoom() === room.id) { <span class="spinner-border spinner-border-sm"></span> } @else { <i class="bi" [class]="step.icon"></i> }{{ step.label }}
+                </button>
+              } @else {
+                <span class="ready-note"><i class="bi bi-check2-all"></i>Ready for guests</span>
+              }
+              <select class="form-select form-select-sm" [disabled]="updatingRoom() === room.id" (change)="updateRoom(room, $any($event.target).value); $any($event.target).value = ''" [attr.aria-label]="'Change status of room ' + room.room_number">
+                <option value="" selected>More…</option>
+                @for (to of otherMoves(room); track to) { <option [value]="to">{{ to === 'out_of_service' ? 'Take out of service' : 'Mark ' + statusMeta[to].label.toLowerCase() }}</option> }
+              </select>
+            </div>
+          }
+        </article>
+      }
+    </section>
+  } @empty {
+    <div class="empty card">No rooms match these filters.</div>
+  }
 } @else if (tab() === 'tasks' || tab() === 'mine' || tab() === 'inspections') {
   <section class="task-list">
     @for (

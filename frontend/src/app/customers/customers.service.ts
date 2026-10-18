@@ -14,6 +14,10 @@ export interface Customer {
 }
 export type CustomerInput = Partial<Omit<Customer, 'id' | 'customer_number' | 'display_name' | 'created_at' | 'updated_at'>>;
 
+export interface DuplicateGroup { reasons: ('email' | 'phone' | 'name')[]; customers: Customer[]; }
+export interface MergePreview { target: Customer; source: Customer; records: Record<string, number>; mergeable_fields: string[]; }
+export interface MergeResult { customer: Customer; moved: Record<string, number>; }
+
 @Injectable({ providedIn: 'root' })
 export class CustomersService {
   private readonly api = inject(ApiService);
@@ -21,5 +25,8 @@ export class CustomersService {
   get(id: string): Observable<Customer> { return this.api.get(`customers/${id}`); }
   create(input: CustomerInput): Observable<Customer> { return this.api.post('customers', input); }
   update(id: string, input: CustomerInput): Observable<Customer> { return this.api.put(`customers/${id}`, input); }
+  duplicates(): Observable<DuplicateGroup[]> { return this.api.get('customers/duplicates'); }
+  mergePreview(targetId: string, sourceId: string): Observable<MergePreview> { return this.api.get(`customers/${targetId}/merge/${sourceId}`); }
+  merge(targetId: string, sourceId: string, fields: string[] = []): Observable<MergeResult> { return this.api.post(`customers/${targetId}/merge`, { source_id: sourceId, fields }); }
   delete(id: string): Observable<null> { return this.api.delete(`customers/${id}`); }
 }

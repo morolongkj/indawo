@@ -42,10 +42,16 @@ Access tokens last 15 min; refresh tokens 30 days.
 | Method | Path | Permission |
 |---|---|---|
 | GET | `/dashboard` | `dashboard.view` |
+| GET | `/help/manuals` | signed in — role manuals this user may download (own roles; all roles with `role.view`) |
+| GET | `/help/manuals/mine` · `/help/manuals/{role}` | signed in — PDF: personal guide (permissions + enabled modules) / one role's manual |
 | GET | `/organisation` | `organisation.view` |
 | PUT | `/organisation` | `organisation.update` |
 | PUT | `/organisation/branding` | `organisation.branding` |
 | POST | `/organisation/logo` | `organisation.branding` (multipart `logo`; PNG/JPG/WEBP ≤ 2 MB) |
+| POST/DELETE | `/organisation/hero` | `organisation.branding` — public page header image (multipart `hero`; PNG/JPG/WEBP, ≥ 1000 px wide, ≤ 4 MB) / remove it. Profiles expose `hero_image_url` (upload → `banner_url` → default) |
+| GET/POST | `/organisation/domains` | `organisation.domains` — list (with DNS instructions) / add `{domain}`; needs the `custom_domains` feature |
+| POST | `/organisation/domains/{id}/verify` · `/primary` | `organisation.domains` — check the TXT record now / make a verified domain primary |
+| DELETE | `/organisation/domains/{id}` | `organisation.domains` |
 | GET/POST | `/branches` | `branch.view` / `branch.create` |
 | GET/PUT/DELETE | `/branches/{id}` | `branch.view` / `branch.update` / `branch.delete` |
 | GET/POST | `/users` | `user.view` / `user.create` — filters `status`, `role_id`, `branch_id` |
@@ -62,6 +68,9 @@ Access tokens last 15 min; refresh tokens 30 days.
 | GET | `/audit-logs` | `audit.view` — filters `action`, `entity`, `entity_id`, `user_id`, `from`, `to` |
 | GET/POST | `/customers` | `customer.view` / `customer.create` — filters `type`, `status`, `source` |
 | GET/PUT/DELETE | `/customers/{id}` | `customer.view` / `customer.update` / `customer.delete` |
+| GET | `/customers/duplicates` | `customer.merge` — groups sharing an email, phone (last 8 digits) or name |
+| GET | `/customers/{id}/merge/{sourceId}` | `customer.merge` — preview: both records and the per-table record counts that will move |
+| POST | `/customers/{id}/merge` | `customer.merge` — `{source_id, fields?}`; repoints every `customer_id` reference to `{id}`, fills blank fields, soft-deletes the duplicate with `merged_into_id` |
 | GET/POST | `/resource-types` | `resource.view` / `resource.manage` |
 | GET/PUT/DELETE | `/resource-types/{id}` | `resource.view` / `resource.manage` |
 | GET/POST | `/amenities` | `resource.view` / `resource.manage` |
@@ -75,7 +84,11 @@ Access tokens last 15 min; refresh tokens 30 days.
 | POST | `/availability/check` · `/availability/series` | `resource.view` |
 | GET | `/availability/slots` · `/resource-calendar` | `resource.view` |
 | POST | `/pricing/quote` | `resource.view` |
-| GET/POST | `/bookings` | `booking.view` / `booking.create` — filters branch, customer, status, source and date range |
+| GET/POST | `/bookings` | `booking.view` / `booking.create` — filters branch, customer, status, source, `series_id` and date range |
+| GET/POST | `/booking-series` | `booking.view` / `booking.create` — booking payload plus `recurrence {frequency, interval, by_weekday?, count \| until}`, `skip_unavailable?`, `submit?`; needs the `recurring_bookings` feature; up to 104 occurrences |
+| POST | `/booking-series/preview` | `booking.create` — expands the series and checks every occurrence without saving |
+| GET | `/booking-series/{id}` | `booking.view` — series with its bookings |
+| POST | `/booking-series/{id}/cancel` | `booking.cancel` — `{reason, from?}`; cancels open occurrences from `from` (default now); without `from` the series is closed |
 | GET/PUT | `/bookings/{id}` | `booking.view` / `booking.update` |
 | POST | `/bookings/{id}/submit` | `booking.update` — optional `{hold_expires_at}`; locks and rechecks every resource |
 | POST | `/bookings/{id}/confirm` | `booking.approve` — locks/rechecks and clears tentative hold |
@@ -83,7 +96,10 @@ Access tokens last 15 min; refresh tokens 30 days.
 | POST | `/bookings/{id}/check-in` · `/start` · `/complete` · `/no-show` | `booking.checkin` |
 | GET | `/booking-calendar` | `calendar.view` — availability calendar including booking occupancy |
 | GET/PUT | `/booking-settings` | `booking.approve` — public policy and tentative-hold duration |
-| GET/PUT | `/marketplace/profile` | `marketplace.manage` — separate marketplace and direct-public-profile opt-ins plus public listing copy |
+| GET/PUT | `/marketplace/profile` | `marketplace.manage` — separate marketplace and direct-public-profile opt-ins, public listing copy and `review_moderation` |
+| GET | `/marketplace/reviews` | `marketplace.reviews.manage` — filters `status`, `rating`; `meta.summary` has the average and distribution |
+| POST | `/marketplace/reviews/{id}/status` | `marketplace.reviews.manage` — `{status: published\|hidden}` |
+| PUT | `/marketplace/reviews/{id}/response` | `marketplace.reviews.manage` — public reply (empty clears it) |
 | GET | `/accommodation/dashboard` · `/accommodation/search` | Operational totals and date/guest/room availability with nightly pricing |
 | GET/POST/PUT/DELETE | `/accommodation/room-types[/{id}]` | Room-category inventory; granular room-type permissions |
 | GET/POST/PUT/DELETE | `/accommodation/rooms[/{id}]` | Physical units linked to generic Resources; granular room permissions |
@@ -171,7 +187,7 @@ Every module route is additionally behind `auth`, `tenant` (status) and `module:
 
 Bearer token of type `customer` obtained from `POST /public/{slug}/portal/session {token}` (link from `POST /public/{slug}/portal/request-link {email}` or from a public booking/ticket response). Record-scoped sessions see only that record.
 
-`GET/PUT me` · `GET bookings`, `bookings/{id}`, `POST bookings/{id}/cancel` · `GET stays[/{id}]` · `GET events` · `GET tickets[/{id}]`, `tickets/{id}/pdf`, `ticket-orders` · `GET quotations[/{id}]`, `quotations/{id}/pdf`, `POST quotations/{id}/accept|reject` · `GET invoices[/{id}]`, `invoices/{id}/pdf` · `GET payment-methods`, `POST invoices/{id}/pay`, `POST payments/{id}/proof`, `GET payments`, `GET receipts/{id}/pdf` · `GET/POST documents`, `GET documents/{id}/download` · `GET notifications`
+`GET/PUT me` · `GET bookings`, `bookings/{id}`, `POST bookings/{id}/cancel` · `GET stays[/{id}]` · `GET events` · `GET tickets[/{id}]`, `tickets/{id}/pdf`, `ticket-orders` · `GET quotations[/{id}]`, `quotations/{id}/pdf`, `POST quotations/{id}/accept|reject` · `GET invoices[/{id}]`, `invoices/{id}/pdf` · `GET payment-methods`, `POST invoices/{id}/pay`, `POST payments/{id}/proof`, `GET payments`, `GET receipts/{id}/pdf` · `GET/POST documents`, `GET documents/{id}/download` · `GET notifications` · `GET reviews` (own reviews plus completed bookings awaiting a review), `POST reviews {booking_id, rating 1–5, title?, body?}`
 
 Each section is registered by its module, so it exists only when that module is enabled.
 
@@ -180,13 +196,18 @@ Each section is registered by its module, so it exists only when that module is 
 | Method | Endpoint | Behaviour |
 |---|---|---|
 | GET | `/public/home` | Aggregated opted-in tenants, public venues/stays, categories, locations and scheduled adverts |
-| GET | `/public/search` | Marketplace results filtered by intent/location/category and dates; stay searches accept `adults`, `children`, `rooms` and return resolved total/night pricing |
-| GET | `/public/{slug}/profile` | Public organisation profile (operational tenants only) |
+| GET | `/public/domains/resolve?host=` | Organisation slug and name for a verified custom domain (404 otherwise) |
+| GET | `/public/search` | Marketplace results filtered by intent/location/category and dates; stay searches accept `adults`, `children`, `rooms` and return resolved total/night pricing. Also `near_lat`/`near_lng`/`radius_km` (adds `distance_km`), `min_rating` and `sort` (`recommended`, `rating`, `distance`, `price`). Items carry `rating` and `coordinates` |
+| GET | `/public/{slug}/profile` | Public organisation profile (operational tenants only), with branch `locations` that have coordinates |
+| GET | `/public/{slug}/reviews` | Published reviews, newest first; `meta.summary` = average, count, distribution |
 | GET | `/public/{slug}/resources` | Public active/bookable resource catalog |
 | GET | `/public/{slug}/booking-options` | Public policy, guest-checkout availability and currency |
 | POST | `/public/{slug}/availability` | Availability check for one publicly bookable resource |
 | POST | `/public/{slug}/pricing/quote` | Server-calculated public price quote |
 | POST | `/public/{slug}/bookings` | Guest booking request; disposition follows organisation/resource policy |
+| GET | `/public/{slug}/catering/packages` | Fixed-price meal packages a customer can add to a package (custom-priced packages are never public) |
+| POST | `/public/{slug}/package-bookings/quote` | `{items?: [{resource_id, start, end, quantity}], stay?: {branch_id, check_in, check_out, adults, children, rooms[], extras[]}, catering?: [{meal_package_id, quantity, days?, service_date, service_time?}]}` → priced lines and total; checks availability of every part |
+| POST | `/public/{slug}/package-bookings` | Same body plus `customer`, `title?`, `attendee_count?`, `notes?`: **one** booking holding the spaces and the stay, with a catering order on it; all-or-nothing under the availability lock. Package catering confirms and cancels with the booking |
 | GET | `/public/{slug}/stays/search` | Public room-type availability and server-calculated nightly quotes |
 | GET | `/public/{slug}/stays/room-types/{id}` | Public-safe room-type detail |
 | GET | `/public/{slug}/stays/extras` | Active public-safe accommodation extras |
@@ -196,6 +217,8 @@ Each section is registered by its module, so it exists only when that module is 
 | GET/POST | `/public/{slug}/events/{eventSlug}/tickets` · `/orders` | On-sale ticket types / reserve tickets (invoice + scoped portal link) |
 | POST | `/public/{slug}/payments/callback/{provider}` | Webhook for gateways implementing `HandlesCallbacks` |
 | POST | `/public/{slug}/portal/request-link` · `/portal/session` | Passwordless portal access |
+| GET | `/public/{slug}/portal/options` | `{google_client_id}` — set when Google sign-in is offered |
+| POST | `/public/{slug}/portal/google` | `{credential}` (Google ID token) → full portal session; finds the customer by verified email or creates one (`created: true`) |
 | POST | `/public/adverts/impressions`; GET `/public/adverts/{id}/click` | Advert tracking (click redirects to the stored target) |
 
 Public booking, stay and ticket requests accept an optional `marketplace_ref` (issued in marketplace results); only a valid signature records `source = marketplace`. Responses include a record-scoped `portal_url`.
@@ -205,5 +228,7 @@ Public endpoints are tenant-resolved from `{slug}`, module/feature gated and lim
 Accommodation pricing is server-owned. For each date, precedence is promotional date rate, seasonal rate, day-of-week rate, explicit base rate, then the room type base rate; priority breaks ties. Checkout is exclusive and dates remain property-local calendar values.
 
 ## Platform (super admin) — `/platform/*`
+
+`GET /platform/help/manual` downloads the super admin manual (PDF); customers download theirs from `GET /portal/help/manual`.
 
 `GET dashboard` (incl. MRR estimate, marketplace bookings, commission, active adverts/promotions) · `GET/POST promotions` · `PUT/DELETE promotions/{id}` · `GET commissions` · `POST commissions/settle` · `POST commissions/{id}/waive` · `GET/POST tenants/{id}/subscription-payments` · `GET/POST tenants` · `GET/PUT tenants/{id}` · `POST tenants/{id}/status` · `POST tenants/{id}/subscription` · `PUT tenants/{id}/limits` · `GET tenants/{id}/modules` · `POST tenants/{id}/modules/{key}/enable` (`{with_dependencies, outside_plan}`) · `POST tenants/{id}/modules/{key}/disable` · `GET/POST plans` · `GET/PUT/DELETE plans/{id}` · `GET modules` · `PUT modules/{key}` (global kill switch) · `GET features` · `GET audit-logs` · `GET/POST adverts` · `PUT/DELETE adverts/{id}` · `POST adverts/{id}/image` · `GET/PUT settings`

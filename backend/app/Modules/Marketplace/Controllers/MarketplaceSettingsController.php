@@ -17,7 +17,7 @@ final class MarketplaceSettingsController extends ApiController
             // able to persist an explicit false value from JSON clients.
             'marketplace_enabled' => 'permit_empty|bool_like', 'public_profile_enabled' => 'permit_empty|bool_like',
             'headline' => 'permit_empty|string|max_length[191]', 'description' => 'permit_empty|string|max_length[2000]',
-            'business_types' => 'permit_empty|is_array_value',
+            'business_types' => 'permit_empty|is_array_value', 'review_moderation' => 'permit_empty|bool_like',
         ]);
         return $this->ok($this->service()->update($data), 'Marketplace listing updated.');
     }

@@ -2,11 +2,12 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { concatMap, forkJoin, from } from 'rxjs';
 import { PermissionService } from '../core/services/permission.service';
 import { ToastService } from '../core/services/toast.service';
 import { ConfirmService } from '../shared/components/confirm-dialog.component';
 import { EmptyStateComponent } from '../shared/components/empty-state.component';
+import { LightboxService } from '../shared/components/image-gallery.component';
 import { FieldErrorComponent } from '../shared/components/field-error.component';
 import { PageHeaderComponent } from '../shared/components/page-header.component';
 import { applyServerErrors, errorMessage } from '../shared/utils/form-errors';
@@ -22,6 +23,7 @@ export class ResourceManagementPage {
   private readonly service = inject(ResourcesService);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
+  private readonly lightbox = inject(LightboxService);
   private readonly fb = inject(FormBuilder);
   private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
   protected readonly canManage = inject(PermissionService).can('resource.manage');
@@ -60,15 +62,42 @@ export class ResourceManagementPage {
     });
   }
 
+  protected readonly maxImages = 12;
+
+  /** Uploads every selected file in turn, stopping at the first failure or the image limit. */
   protected upload(event: Event): void {
-    const input = event.target as HTMLInputElement; const file = input.files?.[0];
-    if (!file || !this.canManage) return;
-    if (file.size > 4 * 1024 * 1024) { this.toast.error('Image must be smaller than 4 MB.'); return; }
+    const input = event.target as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    if (!files.length || !this.canManage) return;
+    const room = this.maxImages - (this.resource()?.images.length ?? 0);
+    const tooLarge = files.filter((file) => file.size > 4 * 1024 * 1024);
+    if (tooLarge.length) { this.toast.error(`${tooLarge.map((f) => f.name).join(', ')} must be smaller than 4 MB.`); return; }
+    if (files.length > room) { this.toast.error(room > 0 ? `You can add ${room} more image${room === 1 ? '' : 's'} (limit ${this.maxImages}).` : `This resource already has ${this.maxImages} images.`); return; }
     this.busy.set(true);
-    this.service.uploadImage(this.id, file).subscribe({
-      next: (resource) => { this.resource.set(resource); this.busy.set(false); input.value = ''; this.toast.success('Image uploaded.'); },
+    from(files).pipe(concatMap((file) => this.service.uploadImage(this.id, file))).subscribe({
+      next: (resource) => this.resource.set(resource),
+      complete: () => { this.busy.set(false); this.toast.success(files.length === 1 ? 'Image uploaded.' : `${files.length} images uploaded.`); },
       error: (error) => { this.busy.set(false); this.toast.error(errorMessage(error)); },
     });
+  }
+
+  /** Moves an image to `to`; position 0 is the cover customers see first. */
+  protected moveImage(from: number, to: number): void {
+    const count = this.resource()?.images.length ?? 0;
+    if (to < 0 || to >= count || from === to) return;
+    const order = Array.from({ length: count }, (_, i) => i);
+    order.splice(to, 0, ...order.splice(from, 1));
+    this.busy.set(true);
+    this.service.reorderImages(this.id, order).subscribe({
+      next: (resource) => { this.resource.set(resource); this.busy.set(false); if (to === 0) this.toast.success('Cover image updated.'); },
+      error: (error) => { this.busy.set(false); this.toast.error(errorMessage(error)); },
+    });
+  }
+
+  protected preview(index: number): void {
+    const item = this.resource();
+    if (item) this.lightbox.open(item.image_urls, item.name, index);
   }
 
   protected async removeImage(index: number): Promise<void> {

@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { inject } from '@angular/core';
-import { catchError, switchMap, throwError } from 'rxjs';
-import { AuthService } from '../auth/auth.service';
+import { catchError, of, switchMap, throwError } from 'rxjs';
+import { AuthService, isSessionRejected } from '../auth/auth.service';
 import { environment } from '../../../environments/environment';
 
 const PUBLIC_ENDPOINTS = ['auth/login', 'auth/register', 'auth/refresh', 'auth/platform/login'];
@@ -11,8 +11,8 @@ function withToken(req: HttpRequest<unknown>, token: string | null): HttpRequest
 }
 
 /**
- * Adds the bearer token to API calls and transparently refreshes an expired
- * access token once, then retries the original request.
+ * Adds the bearer token to API calls, refreshes it shortly before it expires,
+ * and on an expired-token 401 refreshes once and retries the original request.
  */
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   // Customer-portal calls carry their own customer token and never use staff refresh.
@@ -21,21 +21,48 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   }
   const auth = inject(AuthService);
   const isPublic = PUBLIC_ENDPOINTS.some((p) => req.url.endsWith(p));
-  const request = isPublic ? req : withToken(req, auth.accessToken());
+  if (isPublic) {
+    return next(req);
+  }
 
-  return next(request).pipe(
+  let sent: string | null = null;
+  const send = (token: string | null) => {
+    sent = token;
+    return next(withToken(req, token));
+  };
+  const refreshed = (stale: string | null) =>
+    auth.refresh(stale).pipe(
+      catchError((refreshError: unknown) => {
+        // Only a definitive rejection ends the session; network blips and 5xx keep it.
+        if (isSessionRejected(refreshError)) {
+          auth.expire();
+        }
+        return throwError(() => refreshError);
+      }),
+    );
+
+  // Refresh ahead of expiry so active users never hit an expired token.
+  const token = auth.accessToken();
+  const first$ = token && auth.accessTokenExpiring()
+    ? refreshed(token).pipe(
+        catchError((e: unknown) => (isSessionRejected(e) ? throwError(() => e) : of(token))),
+        switchMap(send),
+      )
+    : send(token);
+
+  return first$.pipe(
     catchError((error: unknown) => {
-      const expired = error instanceof HttpErrorResponse && error.status === 401 && error.error?.code === 'TOKEN_EXPIRED';
-      if (!expired || isPublic) {
+      if (!(error instanceof HttpErrorResponse) || error.status !== 401) {
         return throwError(() => error);
       }
-      return auth.refresh().pipe(
-        catchError((refreshError) => {
-          auth.expire();
-          return throwError(() => refreshError);
-        }),
-        switchMap((token) => next(withToken(req, token))),
-      );
+      if (error.error?.code === 'TOKEN_EXPIRED') {
+        return refreshed(sent).pipe(switchMap(send));
+      }
+      // Signed out in another tab: follow it to the login screen.
+      if (!auth.accessToken() && auth.hasSessionState()) {
+        auth.expire();
+      }
+      return throwError(() => error);
     }),
   );
 };

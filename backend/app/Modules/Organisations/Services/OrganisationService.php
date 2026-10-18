@@ -91,13 +91,67 @@ final class OrganisationService
 
         $relativeDir = 'uploads/tenants/' . $tenant['id'] . '/branding';
         $name        = bin2hex(random_bytes(16)) . '.' . $allowed[$mime];
-        $file->move(FCPATH . $relativeDir, $name);
-
         $path = $relativeDir . '/' . $name;
+        service('storage')->public()->putFile($path, $file->getTempName(), $mime);
         (new TenantModel())->update($tenant['id'], ['logo_path' => $path]);
         $this->audit->log('organisation.logo_updated', 'tenant', $tenant['id'], ['logo_path' => $tenant['logo_path']], ['logo_path' => $path]);
 
         return $this->current();
+    }
+
+    /**
+     * Stores the public page's hero (header) image. Raster images only, at
+     * least 1000px wide so it stays sharp; the previous upload is removed.
+     */
+    public function uploadHero(?UploadedFile $file): array
+    {
+        $tenant = $this->load();
+        $maxKb  = max(4096, config(Indawo::class)->maxBrandingUploadKb * 2);
+        if ($file === null || ! $file->isValid()) {
+            throw new ValidationException('Please upload a valid image.', ['hero' => 'Please upload a valid image.']);
+        }
+        $allowed = ['image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'];
+        $mime    = $file->getMimeType();
+        $size    = $mime !== null && isset($allowed[$mime]) ? @getimagesize($file->getTempName()) : false;
+        if ($size === false) {
+            throw new ValidationException('The header image must be a PNG, JPG or WEBP image.', ['hero' => 'Use a PNG, JPG or WEBP image.']);
+        }
+        if ($size[0] < 1000) {
+            throw new ValidationException('The header image must be at least 1000 pixels wide.', ['hero' => 'Image is too small (min. 1000px wide).']);
+        }
+        if ($file->getSizeByUnit('kb') > $maxKb) {
+            throw new ValidationException("The header image must be smaller than {$maxKb} KB.", ['hero' => "Maximum size is {$maxKb} KB."]);
+        }
+
+        $path = 'uploads/tenants/' . $tenant['id'] . '/branding/' . bin2hex(random_bytes(16)) . '.' . $allowed[$mime];
+        service('storage')->public()->putFile($path, $file->getTempName(), $mime);
+        $branding = $tenant['branding'] ?: [];
+        $this->removeManagedHero($tenant['id'], $branding['hero_image_path'] ?? null);
+        $branding['hero_image_path'] = $path;
+        (new TenantModel())->update($tenant['id'], ['branding' => $branding]);
+        $this->audit->log('organisation.hero_updated', 'tenant', $tenant['id'], null, ['hero_image_path' => $path]);
+
+        return $this->current();
+    }
+
+    /** Removes the uploaded hero image; the page falls back to the banner URL or the default image. */
+    public function removeHero(): array
+    {
+        $tenant   = $this->load();
+        $branding = $tenant['branding'] ?: [];
+        $this->removeManagedHero($tenant['id'], $branding['hero_image_path'] ?? null);
+        unset($branding['hero_image_path']);
+        (new TenantModel())->update($tenant['id'], ['branding' => $branding]);
+        $this->audit->log('organisation.hero_removed', 'tenant', $tenant['id']);
+
+        return $this->current();
+    }
+
+    private function removeManagedHero(string $tenantId, ?string $path): void
+    {
+        if (\App\Core\Storage\StoragePath::within($path, 'uploads/tenants/' . $tenantId . '/branding/')) {
+            service('storage')->public()->delete($path);
+        }
     }
 
     /**
@@ -124,7 +178,9 @@ final class OrganisationService
             'address'             => $tenant['address'] ?: (object) [],
             'tax_number'          => $tenant['tax_number'],
             'registration_number' => $tenant['registration_number'],
-            'logo_url'            => $tenant['logo_path'] ? base_url($tenant['logo_path']) : null,
+            'logo_url'            => service('storage')->publicUrl($tenant['logo_path']),
+            // Uploaded hero image first, then the legacy banner URL; null means the default image.
+            'hero_image_url'      => service('storage')->publicUrl($tenant['branding']['hero_image_path'] ?? null) ?? (($tenant['branding']['banner_url'] ?? '') ?: null),
             'branding'            => $tenant['branding'] ?: (object) [],
             'status'              => $tenant['status'],
             'trial_ends_at'       => $tenant['trial_ends_at'],
@@ -137,7 +193,7 @@ final class OrganisationService
     {
         $full = self::present($tenant);
 
-        return array_intersect_key($full, array_flip(['name', 'slug', 'email', 'phone', 'website', 'country', 'currency', 'timezone', 'address', 'logo_url', 'branding']));
+        return array_intersect_key($full, array_flip(['name', 'slug', 'email', 'phone', 'website', 'country', 'currency', 'timezone', 'address', 'logo_url', 'hero_image_url', 'branding']));
     }
 
     private function load(): array

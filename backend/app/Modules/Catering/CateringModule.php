@@ -63,6 +63,11 @@ final class CateringModule extends ModuleDefinition
         return ['finance.booking_lines' => [CateringLineProvider::class]];
     }
 
+    public function publicRoutes(RouteCollection $routes): void
+    {
+        $routes->get('(:segment)/catering/packages', '\App\Modules\Catering\Controllers\PublicCateringController::packages');
+    }
+
     public function routes(RouteCollection $routes): void
     {
         $routes->group('catering', ['namespace' => 'App\Modules\Catering\Controllers'], static function (RouteCollection $routes): void {

@@ -80,7 +80,8 @@ final class EventsTicketingTest extends TestCase
         $this->assertCount(2, $tickets);
         $ticket = $this->expect($this->api('get', "portal/tickets/{$tickets[0]['id']}", $session), 200)['data'];
         $this->assertStringStartsWith('IDW1.', $ticket['qr_payload']);
-        $this->assertStringStartsWith('data:image/png;base64,', $ticket['qr_image']);
+        // PNG when PHP's GD extension is installed, SVG otherwise.
+        $this->assertMatchesRegularExpression('#^data:image/(png|svg\+xml);base64,#', $ticket['qr_image']);
 
         $scan = fn (string $code, ?string $eventId = null) => $this->expect($this->api('post', 'events/' . ($eventId ?? $event['id']) . '/scan', $this->tenant['token'], ['code' => $code, 'gate' => 'Main door']), 200)['data'];
         $this->assertSame('valid', $scan($ticket['qr_payload'])['result']);

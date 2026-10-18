@@ -8,11 +8,54 @@
 </app-page-header>
 
 @if (summary(); as s) {
-  <section class="in-metrics">
-    <article><span>Outstanding</span><strong>{{ s.currency }} {{ s.outstanding | number: '1.2-2' }}</strong></article>
-    <article><span>Overdue ({{ s.overdue_count }})</span><strong [class.text-danger]="s.overdue > 0">{{ s.currency }} {{ s.overdue | number: '1.2-2' }}</strong></article>
-    <article><span>Invoiced this month</span><strong>{{ s.currency }} {{ s.issued_this_month | number: '1.2-2' }}</strong></article>
-    <article><span>Open quotations ({{ s.open_quotations }})</span><strong>{{ s.currency }} {{ s.open_quotation_value | number: '1.2-2' }}</strong></article>
+  <section class="fin-cards" aria-label="Finance summary">
+    <button type="button" class="fin-card" (click)="showList('invoices', 'outstanding')" [attr.aria-label]="'Outstanding ' + s.currency + ' ' + (s.outstanding | number: '1.2-2') + '. Show unpaid invoices'">
+      <span class="fin-icon tone-primary"><i class="bi bi-hourglass-split"></i></span>
+      <span class="fin-label">Outstanding</span>
+      <strong><small>{{ s.currency }}</small> {{ s.outstanding | number: '1.2-2' }}</strong>
+      <span class="fin-meta">{{ s.outstanding_count }} unpaid invoice{{ s.outstanding_count === 1 ? '' : 's' }}</span>
+    </button>
+
+    <button type="button" class="fin-card" [class.is-alert]="s.overdue_count > 0" (click)="showList('invoices', 'overdue')">
+      <span class="fin-icon" [class.tone-danger]="s.overdue_count > 0" [class.tone-success]="s.overdue_count === 0"><i class="bi" [class.bi-exclamation-triangle]="s.overdue_count > 0" [class.bi-check2-circle]="s.overdue_count === 0"></i></span>
+      <span class="fin-label">Overdue</span>
+      <strong><small>{{ s.currency }}</small> {{ s.overdue | number: '1.2-2' }}</strong>
+      <span class="fin-meta">
+        @if (s.overdue_count > 0) { {{ s.overdue_count }} invoice{{ s.overdue_count === 1 ? '' : 's' }}@if (s.oldest_overdue_days !== null) { · oldest {{ s.oldest_overdue_days }} day{{ s.oldest_overdue_days === 1 ? '' : 's' }} late } }
+        @else { <span class="text-success">All invoices on time</span> }
+      </span>
+    </button>
+
+    <button type="button" class="fin-card" (click)="showList('invoices', '')">
+      <span class="fin-icon tone-info"><i class="bi bi-receipt"></i></span>
+      <span class="fin-label">Invoiced this month</span>
+      <strong><small>{{ s.currency }}</small> {{ s.issued_this_month | number: '1.2-2' }}</strong>
+      <span class="fin-meta">
+        {{ s.issued_this_month_count }} invoice{{ s.issued_this_month_count === 1 ? '' : 's' }}
+        @if (trend(s); as t) { · <span [class.text-success]="t > 0" [class.text-danger]="t < 0"><i class="bi" [class.bi-arrow-up-right]="t > 0" [class.bi-arrow-down-right]="t < 0"></i> {{ t > 0 ? '+' : '' }}{{ t }}% vs last month</span> }
+        @if (s.draft_invoices > 0) { · {{ s.draft_invoices }} draft }
+      </span>
+    </button>
+
+    @if (s.collected_this_month !== null) {
+      <article class="fin-card static">
+        <span class="fin-icon tone-success"><i class="bi bi-cash-coin"></i></span>
+        <span class="fin-label">Collected this month</span>
+        <strong><small>{{ s.currency }}</small> {{ s.collected_this_month | number: '1.2-2' }}</strong>
+        <span class="fin-progress" role="progressbar" [attr.aria-valuenow]="collectedShare(s)" aria-valuemin="0" aria-valuemax="100" [attr.aria-label]="collectedShare(s) + '% of this month\'s invoicing collected'"><span [style.width.%]="collectedShare(s)"></span></span>
+        <span class="fin-meta">{{ collectedShare(s) }}% of amount invoiced</span>
+      </article>
+    }
+
+    <button type="button" class="fin-card" (click)="showList('quotations', 'open')">
+      <span class="fin-icon tone-accent"><i class="bi bi-file-earmark-text"></i></span>
+      <span class="fin-label">Open quotations</span>
+      <strong><small>{{ s.currency }}</small> {{ s.open_quotation_value | number: '1.2-2' }}</strong>
+      <span class="fin-meta">
+        @if (s.open_quotations > 0) { {{ s.open_quotations }} awaiting an answer@if (s.quotations_expiring_soon > 0) { · <span class="text-warning-emphasis">{{ s.quotations_expiring_soon }} expire this week</span> } }
+        @else { None waiting for customers }
+      </span>
+    </button>
   </section>
 }
 
@@ -29,11 +72,13 @@
     <div class="input-group input-group-sm" style="max-width: 320px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
       <input class="form-control" type="search" [placeholder]="tab() === 'quotations' ? 'Search number or title' : 'Search invoice number'" (input)="onSearch($any($event.target).value)" /></div>
     <select #st class="form-select form-select-sm" style="max-width: 190px" (change)="filter(st.value)" aria-label="Status">
-      <option value="">All statuses</option>
+      <option value="" [selected]="status() === ''">All statuses</option>
       @if (tab() === 'quotations') {
-        @for (s of ['draft', 'sent', 'viewed', 'accepted', 'rejected', 'expired', 'converted', 'cancelled']; track s) { <option [value]="s">{{ s }}</option> }
+        <option value="open" [selected]="status() === 'open'">Awaiting answer</option>
+        @for (s of ['draft', 'sent', 'viewed', 'accepted', 'rejected', 'expired', 'converted', 'cancelled']; track s) { <option [value]="s" [selected]="status() === s">{{ s }}</option> }
       } @else {
-        @for (s of ['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled', 'refunded']; track s) { <option [value]="s">{{ s.replace('_', ' ') }}</option> }
+        <option value="outstanding" [selected]="status() === 'outstanding'">Unpaid (all)</option>
+        @for (s of ['draft', 'issued', 'partially_paid', 'paid', 'overdue', 'cancelled', 'refunded']; track s) { <option [value]="s" [selected]="status() === s">{{ s.replace('_', ' ') }}</option> }
       }
     </select>
   </div>

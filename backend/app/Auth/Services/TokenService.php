@@ -51,22 +51,52 @@ final class TokenService
         $model = new RefreshTokenModel();
         $row   = $this->lookup($refreshToken);
 
-        if ($row['revoked_at'] !== null) {
-            // Reuse of a rotated token: revoke the entire family.
-            $model->where('family_id', $row['family_id'])->where('revoked_at', null)
-                ->set(['revoked_at' => date('Y-m-d H:i:s')])->update();
-
-            throw new UnauthorizedException('Session is no longer valid. Please sign in again.', [], 'REFRESH_TOKEN_REUSED');
-        }
         if (strtotime($row['expires_at']) < time()) {
             throw new UnauthorizedException('Session expired. Please sign in again.', [], 'REFRESH_TOKEN_EXPIRED');
+        }
+        if ($row['revoked_at'] !== null) {
+            if ($this->isBenignReuse($row)) {
+                // Two tabs (or a retried request whose response was lost) refreshed with
+                // the same token moments apart: keep the session going.
+                return ['row' => $row, 'pair' => $this->issuePair($row['subject_type'], $row['subject_id'], $row['tenant_id'], $row['family_id'])];
+            }
+            if ($row['replaced_by'] !== null) {
+                // A long-rotated token presented again: treat as theft and end the session family.
+                $model->where('family_id', $row['family_id'])->where('revoked_at', null)
+                    ->set(['revoked_at' => date('Y-m-d H:i:s')])->update();
+            }
+
+            throw new UnauthorizedException('Session is no longer valid. Please sign in again.', [], 'REFRESH_TOKEN_REUSED');
         }
 
         $pair  = $this->issuePair($row['subject_type'], $row['subject_id'], $row['tenant_id'], $row['family_id']);
         $newId = explode('.', $pair['refresh_token'])[0];
-        $model->update($row['id'], ['revoked_at' => date('Y-m-d H:i:s'), 'replaced_by' => $newId]);
+        // Atomic rotation: only one concurrent request can retire this token.
+        $db = db_connect();
+        $db->table('refresh_tokens')->where('id', $row['id'])->where('revoked_at', null)
+            ->update(['revoked_at' => date('Y-m-d H:i:s'), 'replaced_by' => $newId]);
+        if ($db->affectedRows() !== 1) {
+            // Lost the race to a simultaneous refresh; the new pair is still valid (same family).
+            log_message('info', 'Concurrent refresh for token family {family}', ['family' => $row['family_id']]);
+        }
 
         return ['row' => $row, 'pair' => $pair];
+    }
+
+    /** Seconds after rotation during which the previous refresh token is still honoured. */
+    public const REUSE_GRACE_SECONDS = 60;
+
+    /**
+     * A rotated (not logged-out) token presented again within the grace period
+     * is a race between tabs or a lost response, not theft.
+     */
+    private function isBenignReuse(array $row): bool
+    {
+        return $row['replaced_by'] !== null
+            && $row['revoked_at'] !== null
+            && time() - strtotime($row['revoked_at']) <= self::REUSE_GRACE_SECONDS
+            // The family must still be live (not ended by logout or theft detection).
+            && (new RefreshTokenModel())->where('family_id', $row['family_id'])->where('revoked_at', null)->countAllResults() > 0;
     }
 
     public function revoke(string $refreshToken): void

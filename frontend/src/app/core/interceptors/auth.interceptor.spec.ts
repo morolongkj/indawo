@@ -65,4 +65,45 @@ describe('authInterceptor', () => {
     expect(error).toBeTruthy();
     backend.expectNone(`${api}/auth/refresh`);
   });
+
+  const pair = (n: number, expiresIn = 900) => ({ access_token: `access-${n}`, refresh_token: `refresh-${n}`, expires_in: expiresIn, refresh_expires_in: 1, token_type: 'Bearer' as const });
+
+  it('keeps the session when the refresh fails for network or server reasons', () => {
+    let error: unknown;
+    http.get(`${api}/branches`).subscribe({ error: (e) => (error = e) });
+    backend.expectOne(`${api}/branches`).flush({ success: false, code: 'TOKEN_EXPIRED' }, { status: 401, statusText: 'Unauthorized' });
+    backend.expectOne(`${api}/auth/refresh`).flush(null, { status: 503, statusText: 'Unavailable' });
+
+    expect(error).toBeTruthy();
+    expect(tokens.read()?.refreshToken).toBe('refresh-1');
+  });
+
+  it('ends the session when the refresh token is rejected', () => {
+    http.get(`${api}/branches`).subscribe({ error: () => undefined });
+    backend.expectOne(`${api}/branches`).flush({ success: false, code: 'TOKEN_EXPIRED' }, { status: 401, statusText: 'Unauthorized' });
+    backend.expectOne(`${api}/auth/refresh`).flush({ success: false, code: 'REFRESH_TOKEN_REUSED' }, { status: 401, statusText: 'Unauthorized' });
+
+    expect(tokens.read()).toBeNull();
+  });
+
+  it('refreshes ahead of expiry before sending the request', () => {
+    tokens.save('tenant', pair(1, 30));
+    http.get(`${api}/branches`).subscribe();
+    backend.expectOne(`${api}/auth/refresh`).flush({ success: true, data: pair(2) });
+    const req = backend.expectOne(`${api}/branches`);
+    expect(req.request.headers.get('Authorization')).toBe('Bearer access-2');
+    req.flush({ success: true, data: [] });
+  });
+
+  it('reuses a token another tab already refreshed', () => {
+    http.get(`${api}/branches`).subscribe();
+    // Another tab rotates the tokens while our request is in flight.
+    localStorage.setItem('indawo.session', JSON.stringify({ kind: 'tenant', accessToken: 'access-9', refreshToken: 'refresh-9', expiresAt: Date.now() + 900_000 }));
+    backend.expectOne(`${api}/branches`).flush({ success: false, code: 'TOKEN_EXPIRED' }, { status: 401, statusText: 'Unauthorized' });
+
+    backend.expectNone(`${api}/auth/refresh`);
+    const retry = backend.expectOne(`${api}/branches`);
+    expect(retry.request.headers.get('Authorization')).toBe('Bearer access-9');
+    retry.flush({ success: true, data: [] });
+  });
 });

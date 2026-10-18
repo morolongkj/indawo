@@ -10,7 +10,7 @@
   @if (loading()) { <app-table-skeleton [rows]="6" [cols]="6" /> }
   @else if (!bookings().length) { <app-empty-state icon="bi-calendar-check" title="No bookings found" description="Create a booking and add one or more resources." /> }
   @else { <div class="table-responsive"><table class="table table-hover"><thead><tr><th>Booking</th><th>Customer</th><th>Dates</th><th>Items</th><th>Total</th><th>Status</th></tr></thead><tbody>
-    @for (booking of bookings(); track booking.id) { <tr (click)="open(booking)"><td><strong class="d-block">{{ booking.title }}</strong><small class="text-muted-2">{{ booking.booking_number }}</small></td><td>{{ booking.customer?.display_name || '—' }}</td><td><span class="text-nowrap">{{ booking.starts_at.slice(0, 16) }}</span><small class="d-block text-muted-2">to {{ booking.ends_at.slice(0, 16) }}</small></td><td>{{ booking.item_count }}</td><td>{{ booking.currency }} {{ booking.total | number:'1.2-2' }}</td><td><app-status-badge [status]="booking.status" /></td></tr> }
+    @for (booking of bookings(); track booking.id) { <tr (click)="open(booking)"><td><strong class="d-block">@if (booking.series_id) { <i class="bi bi-arrow-repeat text-info me-1" title="Part of a recurring series"></i> }{{ booking.title }}</strong><small class="text-muted-2">{{ booking.booking_number }}</small></td><td>{{ booking.customer?.display_name || '—' }}</td><td><span class="text-nowrap">{{ booking.starts_at.slice(0, 16) }}</span><small class="d-block text-muted-2">to {{ booking.ends_at.slice(0, 16) }}</small></td><td>{{ booking.item_count }}</td><td>{{ booking.currency }} {{ booking.total | number:'1.2-2' }}</td><td><app-status-badge [status]="booking.status" /></td></tr> }
   </tbody></table></div> }
   <app-pagination [pagination]="pagination()" (pageChange)="goToPage($event)" />
 </div>
@@ -18,7 +18,7 @@
 <app-drawer [open]="drawerOpen()" [title]="editing() ? editing()!.booking_number + ' · ' + editing()!.title : 'New booking'" width="820px" (closed)="drawerOpen.set(false)">
   @if (detailLoading()) { <div class="p-5 text-center"><span class="spinner-border spinner-border-sm me-2"></span>Loading booking…</div> }
   @else {
-    @if (editing(); as booking) { <div class="d-flex flex-wrap align-items-center gap-2 mb-4"><app-status-badge [status]="booking.status" /><span class="small text-muted-2">{{ booking.item_count }} item(s) · {{ booking.currency }} {{ booking.total | number:'1.2-2' }}</span>@if (booking.hold_expires_at) { <span class="badge badge-soft bg-warning">Hold until {{ booking.hold_expires_at.slice(0, 16) }}</span> }</div> }
+    @if (editing(); as booking) { <div class="d-flex flex-wrap align-items-center gap-2 mb-4"><app-status-badge [status]="booking.status" /><span class="small text-muted-2">{{ booking.item_count }} item(s) · {{ booking.currency }} {{ booking.total | number:'1.2-2' }}</span>@if (booking.hold_expires_at) { <span class="badge badge-soft bg-warning">Hold until {{ booking.hold_expires_at.slice(0, 16) }}</span> }@if (booking.series_id) { <span class="badge badge-soft bg-info"><i class="bi bi-arrow-repeat me-1"></i>Occurrence {{ booking.series_index }} of a series</span> }</div> }
     <form [formGroup]="form" id="booking-form" (ngSubmit)="save()" novalidate>
       <div class="small-caps mb-2">Booking details</div><div class="row g-3 mb-4">
         <div class="col-sm-8"><label class="form-label">Title</label><input class="form-control" formControlName="title" placeholder="e.g. Leadership Conference 2026" /><app-field-error [control]="form.controls.title" label="Title" /></div>
@@ -44,11 +44,35 @@
         <div class="col-md-9"><label class="form-label">Description <span class="text-muted-2">(optional)</span></label><input class="form-control form-control-sm" formControlName="description" /></div><div class="col-md-3 d-grid"><button class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg me-1"></i>Add item</button></div>
       </div></form>
     }
+
+    @if (editing(); as booking) { <div class="mt-4"><app-record-documents ownerType="booking" [ownerId]="booking.id" /></div> }
+
+    @if (!editing() && canRepeat) {
+      <div class="form-check form-switch mt-4 mb-2"><input class="form-check-input" type="checkbox" id="repeat-switch" [checked]="repeat()" (change)="repeat.set($any($event.target).checked); preview.set(null)" /><label class="form-check-label small-caps" for="repeat-switch">Repeat this booking</label></div>
+      @if (repeat()) {
+        <div class="border rounded p-3" [formGroup]="repeatForm" (change)="preview.set(null)"><div class="row g-2 align-items-end">
+          <div class="col-sm-4"><label class="form-label">Repeats</label><select class="form-select form-select-sm" formControlName="frequency"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></div>
+          <div class="col-sm-2"><label class="form-label">Every</label><input type="number" min="1" class="form-control form-control-sm" formControlName="interval" /></div>
+          <div class="col-sm-3"><label class="form-label">Ends</label><select class="form-select form-select-sm" formControlName="ends"><option value="count">After</option><option value="until">On date</option></select></div>
+          <div class="col-sm-3">@if (repeatForm.controls.ends.value === 'count') { <label class="form-label">Occurrences</label><input type="number" min="1" max="104" class="form-control form-control-sm" formControlName="count" /> } @else { <label class="form-label">Last date</label><input type="date" class="form-control form-control-sm" formControlName="until" /> }</div>
+          @if (repeatForm.controls.frequency.value === 'weekly') { <div class="col-12"><label class="form-label d-block">On <span class="text-muted-2">(optional; defaults to the first item's day)</span></label><div class="btn-group btn-group-sm flex-wrap">@for (day of weekdays; track day.value) { <button type="button" class="btn" [class.btn-primary]="byWeekday().includes(day.value)" [class.btn-outline-secondary]="!byWeekday().includes(day.value)" (click)="toggleWeekday(day.value)">{{ day.label }}</button> }</div></div> }
+          <div class="col-sm-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="series-submit" formControlName="submit" /><label class="form-check-label" for="series-submit">Submit each booking (hold the resources)</label></div></div>
+          <div class="col-sm-6"><div class="form-check"><input class="form-check-input" type="checkbox" id="series-skip" formControlName="skip_unavailable" /><label class="form-check-label" for="series-skip">Skip dates that are unavailable</label></div></div>
+          <div class="col-12 d-flex justify-content-end"><button type="button" class="btn btn-sm btn-outline-primary" [disabled]="previewing()" (click)="checkSeries()">@if (previewing()) { <span class="spinner-border spinner-border-sm me-1"></span> }Check dates</button></div>
+        </div>
+        @if (preview(); as result) {
+          <div class="small mt-3 mb-2"><strong>{{ result.available_count }}</strong> of {{ result.occurrence_count }} dates available</div>
+          <div class="list-group list-group-flush border rounded" style="max-height: 240px; overflow-y: auto">@for (occ of result.occurrences; track occ.index) { <div class="list-group-item d-flex gap-2 align-items-start py-1 small"><i class="bi mt-1" [class.bi-check-circle-fill]="occ.available" [class.text-success]="occ.available" [class.bi-x-circle-fill]="!occ.available" [class.text-danger]="!occ.available"></i><div><span class="text-nowrap">#{{ occ.index }} · {{ occ.start.slice(0, 16) }}</span>@if (!occ.available) { <small class="d-block text-danger">{{ occ.reasons[0]?.message }}</small> }</div></div> }</div>
+        }
+        </div>
+      }
+    }
   }
 
   <div drawer-footer class="d-flex flex-wrap gap-2 w-100 align-items-center">
     @if (editing(); as booking) {
       @if (canCancel && !['cancelled', 'completed', 'no_show'].includes(booking.status)) { <button class="btn btn-outline-danger me-auto" type="button" [disabled]="busy()" (click)="cancelBooking()">Cancel booking</button> }
+      @if (booking.series_id && canCancel && !['cancelled', 'completed', 'no_show'].includes(booking.status)) { <button class="btn btn-outline-danger" type="button" [disabled]="busy()" (click)="cancelSeriesFrom()">Cancel this &amp; later</button> }
       @if (booking.status === 'draft' && canUpdate) { <button class="btn btn-success" type="button" [disabled]="busy()" (click)="submit()">Submit booking</button> }
       @if (['pending', 'quotation_sent', 'awaiting_payment'].includes(booking.status) && canApprove) { <button class="btn btn-success" type="button" [disabled]="busy()" (click)="confirmBooking()">Confirm</button> }
       @if (booking.status === 'confirmed' && canCheckin) { <button class="btn btn-outline-primary" type="button" [disabled]="busy()" (click)="transition('check-in')">Check in</button><button class="btn btn-outline-secondary" type="button" [disabled]="busy()" (click)="transition('no-show')">No show</button> }
@@ -56,6 +80,6 @@
       @if (['checked_in', 'in_progress'].includes(booking.status) && canCheckin) { <button class="btn btn-outline-primary" type="button" [disabled]="busy()" (click)="transition('complete')">Complete</button> }
     }
     <button class="btn btn-light" type="button" [class.ms-auto]="!editing() || !canCancel" (click)="drawerOpen.set(false)">Close</button>
-    @if (editable() && (canUpdate || (!editing() && canCreate))) { <button class="btn btn-primary" type="submit" form="booking-form" [disabled]="saving()">@if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }Save draft</button> }
+    @if (editable() && (canUpdate || (!editing() && canCreate))) { <button class="btn btn-primary" type="submit" form="booking-form" [disabled]="saving()">@if (saving()) { <span class="spinner-border spinner-border-sm me-1"></span> }{{ !editing() && repeat() ? 'Create series' : 'Save draft' }}</button> }
   </div>
 </app-drawer>

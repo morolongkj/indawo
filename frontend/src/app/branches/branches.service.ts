@@ -17,6 +17,8 @@ export interface Branch {
   postal_code: string | null;
   country: string | null;
   timezone: string | null;
+  latitude: number | string | null;
+  longitude: number | string | null;
   is_main: boolean;
   is_active: boolean;
   created_at: string;

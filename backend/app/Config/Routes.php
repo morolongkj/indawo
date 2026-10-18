@@ -18,6 +18,7 @@ $routes->group('api/v1', static function (RouteCollection $routes): void {
     // Cross-tenant marketplace discovery. The service includes only opted-in,
     // operational tenants and public resources from enabled modules.
     $routes->get('public/home', '\App\Modules\Marketplace\Controllers\PublicMarketplaceController::home', ['filter' => 'throttle:public']);
+    $routes->get('public/domains/resolve', '\App\Modules\Organisations\Controllers\DomainsController::resolve', ['filter' => 'throttle:public']);
     $routes->get('public/search', '\App\Modules\Marketplace\Controllers\PublicMarketplaceController::search', ['filter' => 'throttle:public']);
     $routes->post('public/adverts/impressions', '\App\Modules\Marketplace\Controllers\PublicMarketplaceController::impressions', ['filter' => 'throttle:public']);
     $routes->get('public/adverts/(:uuid)/click', '\App\Modules\Marketplace\Controllers\PublicMarketplaceController::click/$1', ['filter' => 'throttle:public']);
@@ -36,6 +37,14 @@ $routes->group('api/v1', static function (RouteCollection $routes): void {
     });
 
     // ---- SaaS super admin ----------------------------------------------
+    // User manuals (PDF). Staff: any signed-in user of an organisation; the
+    // service limits role manuals to the user's own roles unless they manage roles.
+    $routes->get('help/manuals', '\App\Controllers\HelpController::manuals', ['filter' => ['auth', 'tenant']]);
+    $routes->get('help/manuals/mine', '\App\Controllers\HelpController::myManual', ['filter' => ['auth', 'tenant']]);
+    $routes->get('help/manuals/(:segment)', '\App\Controllers\HelpController::roleManual/$1', ['filter' => ['auth', 'tenant']]);
+    $routes->get('platform/help/manual', '\App\Controllers\HelpController::platformManual', ['filter' => 'platform']);
+    $routes->get('portal/help/manual', '\App\Controllers\HelpController::customerManual', ['filter' => 'customer']);
+
     $routes->group('platform', ['namespace' => 'App\Platform\Controllers', 'filter' => 'platform'], static function (RouteCollection $routes): void {
         $routes->get('dashboard', 'DashboardController::index');
 

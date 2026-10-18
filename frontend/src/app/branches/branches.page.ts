@@ -52,6 +52,8 @@ export class BranchesPage {
     city: [''],
     region: [''],
     country: ['LS', Validators.pattern(/^[A-Za-z]{2}$/)],
+    latitude: ['', [Validators.min(-90), Validators.max(90)]],
+    longitude: ['', [Validators.min(-180), Validators.max(180)]],
     is_main: [false],
     is_active: [true],
   });
@@ -112,6 +114,8 @@ export class BranchesPage {
       city: branch.city ?? '',
       region: branch.region ?? '',
       country: branch.country ?? '',
+      latitude: branch.latitude === null ? '' : String(branch.latitude),
+      longitude: branch.longitude === null ? '' : String(branch.longitude),
       is_main: branch.is_main,
       is_active: branch.is_active,
     });
@@ -124,7 +128,8 @@ export class BranchesPage {
       return;
     }
     this.saving.set(true);
-    const value = this.form.getRawValue();
+    const raw = this.form.getRawValue();
+    const value = { ...raw, latitude: raw.latitude === '' ? null : raw.latitude, longitude: raw.longitude === '' ? null : raw.longitude };
     const current = this.editing();
     const request = current ? this.service.update(current.id, value) : this.service.create(value);
 

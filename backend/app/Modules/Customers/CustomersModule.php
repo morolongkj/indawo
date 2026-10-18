@@ -45,6 +45,7 @@ final class CustomersModule extends ModuleDefinition
             'customer.create' => 'Create customers',
             'customer.update' => 'Update customers',
             'customer.delete' => 'Delete customers',
+            'customer.merge' => 'Find and merge duplicate customers',
         ];
     }
 
@@ -60,7 +61,10 @@ final class CustomersModule extends ModuleDefinition
         $routes->group('customers', ['namespace' => 'App\Modules\Customers\Controllers'], static function (RouteCollection $routes): void {
             $routes->get('', 'CustomersController::index', ['filter' => 'permission:customer.view']);
             $routes->post('', 'CustomersController::create', ['filter' => 'permission:customer.create']);
+            $routes->get('duplicates', 'CustomersController::duplicates', ['filter' => 'permission:customer.merge']);
             $routes->get('(:uuid)', 'CustomersController::show/$1', ['filter' => 'permission:customer.view']);
+            $routes->get('(:uuid)/merge/(:uuid)', 'CustomersController::mergePreview/$1/$2', ['filter' => 'permission:customer.merge']);
+            $routes->post('(:uuid)/merge', 'CustomersController::merge/$1', ['filter' => 'permission:customer.merge']);
             $routes->put('(:uuid)', 'CustomersController::update/$1', ['filter' => 'permission:customer.update']);
             $routes->delete('(:uuid)', 'CustomersController::delete/$1', ['filter' => 'permission:customer.delete']);
         });

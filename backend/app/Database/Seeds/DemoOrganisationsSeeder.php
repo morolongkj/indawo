@@ -56,6 +56,7 @@ class DemoOrganisationsSeeder extends Seeder
                 'name' => $definition['branch']['name'], 'code' => $definition['branch']['code'],
                 'address_line1' => $definition['branch']['address'], 'city' => $definition['branch']['city'],
                 'region' => $definition['branch']['region'], 'phone' => $definition['phone'],
+                'latitude' => $definition['branch']['lat'], 'longitude' => $definition['branch']['lng'],
             ]);
             $branch = (new BranchModel())->find($branch['id']);
 
@@ -162,7 +163,7 @@ class DemoOrganisationsSeeder extends Seeder
                 'primary' => '#24453b', 'secondary' => '#d6a85f', 'tagline' => 'Highland comfort beneath the Maluti peaks',
                 'description' => 'A mountain retreat in Mokhotlong with warm rooms, intimate meetings and riverside celebrations.',
                 'business_types' => ['Accommodation', 'Conference', 'Weddings'], 'featured' => true,
-                'branch' => ['name' => 'Mokhotlong Retreat', 'code' => 'MOK', 'city' => 'Mokhotlong', 'region' => 'Mokhotlong', 'address' => 'Main North 1 Road'],
+                'branch' => ['name' => 'Mokhotlong Retreat', 'code' => 'MOK', 'city' => 'Mokhotlong', 'region' => 'Mokhotlong', 'address' => 'Main North 1 Road', 'lat' => -29.2894, 'lng' => 29.0653],
                 'resources' => [
                     ['code'=>'MMR-HALL','name'=>'Basotho Hall','type'=>'conference-hall','description'=>'Timber-lined hall for conferences and celebrations.','capacity'=>180,'mode'=>'hourly','price'=>720,'deposit'=>1800,'amenities'=>['Wi-Fi','Projector','Sound system','Parking'],'weekend_markup'=>15],
                     ['code'=>'MMR-BOARD','name'=>'Mountain Boardroom','type'=>'meeting-room','description'=>'Private executive boardroom with mountain views.','capacity'=>18,'mode'=>'hourly','price'=>280,'amenities'=>['Wi-Fi','Projector','Natural light']],
@@ -179,7 +180,7 @@ class DemoOrganisationsSeeder extends Seeder
                 'primary' => '#173f5f', 'secondary' => '#f2a65a', 'tagline' => 'Stay close to the smoke that thunders',
                 'description' => 'A relaxed adventure lodge serving travellers, families and small groups near Maletsunyane Falls.',
                 'business_types' => ['Accommodation', 'Adventure', 'Groups'], 'featured' => true,
-                'branch' => ['name' => 'Semonkong Lodge', 'code' => 'SMK', 'city' => 'Semonkong', 'region' => 'Maseru', 'address' => 'Maletsunyane Road'],
+                'branch' => ['name' => 'Semonkong Lodge', 'code' => 'SMK', 'city' => 'Semonkong', 'region' => 'Maseru', 'address' => 'Maletsunyane Road', 'lat' => -29.8467, 'lng' => 28.0544],
                 'resources' => [
                     ['code'=>'SFL-FIRE','name'=>'Fireside Function Room','type'=>'conference-hall','description'=>'Rustic indoor venue for group dinners and workshops.','capacity'=>90,'mode'=>'hourly','price'=>520,'deposit'=>1000,'amenities'=>['Wi-Fi','Sound system','Parking']],
                     ['code'=>'SFL-LAPA','name'=>'Falls View Lapa','type'=>'outdoor-space','description'=>'Open-air gathering space for private functions.','capacity'=>140,'mode'=>'daily','price'=>3800,'deposit'=>900,'amenities'=>['Parking','Natural light'],'weekend_markup'=>20],
@@ -196,7 +197,7 @@ class DemoOrganisationsSeeder extends Seeder
                 'primary' => '#6b3d2e', 'secondary' => '#d8b26e', 'tagline' => 'Gather where Lesotho’s story began',
                 'description' => 'Cultural and event spaces for performances, exhibitions, workshops and landmark celebrations.',
                 'business_types' => ['Culture', 'Events', 'Conference'], 'featured' => true,
-                'branch' => ['name' => 'Thaba Bosiu Centre', 'code' => 'TBC', 'city' => 'Thaba Bosiu', 'region' => 'Maseru', 'address' => 'Thaba Bosiu Cultural Village'],
+                'branch' => ['name' => 'Thaba Bosiu Centre', 'code' => 'TBC', 'city' => 'Thaba Bosiu', 'region' => 'Maseru', 'address' => 'Thaba Bosiu Cultural Village', 'lat' => -29.3500, 'lng' => 27.6833],
                 'resources' => [
                     ['code'=>'TBC-AMPH','name'=>'Heritage Amphitheatre','type'=>'outdoor-space','description'=>'Large open-air performance and ceremony venue.','capacity'=>500,'mode'=>'daily','price'=>7500,'deposit'=>2500,'amenities'=>['Sound system','Parking','Wheelchair access'],'weekend_markup'=>25],
                     ['code'=>'TBC-HALL','name'=>'Moshoeshoe Heritage Hall','type'=>'conference-hall','description'=>'Flexible hall for conferences, banquets and cultural programmes.','capacity'=>220,'mode'=>'hourly','price'=>1100,'deposit'=>2200,'amenities'=>['Wi-Fi','Projector','Sound system','Parking','Wheelchair access']],
@@ -211,7 +212,7 @@ class DemoOrganisationsSeeder extends Seeder
                 'primary' => '#253858', 'secondary' => '#36b37e', 'tagline' => 'Meet, work and create in Hlotse',
                 'description' => 'Flexible work, training and production spaces for northern Lesotho’s teams and entrepreneurs.',
                 'business_types' => ['Coworking', 'Meetings', 'Training'], 'featured' => false,
-                'branch' => ['name' => 'Hlotse Hub', 'code' => 'HLT', 'city' => 'Hlotse', 'region' => 'Leribe', 'address' => 'Market Road'],
+                'branch' => ['name' => 'Hlotse Hub', 'code' => 'HLT', 'city' => 'Hlotse', 'region' => 'Leribe', 'address' => 'Market Road', 'lat' => -28.8718, 'lng' => 28.0450],
                 'resources' => [
                     ['code'=>'LBH-TRAIN','name'=>'Training Room','type'=>'conference-hall','description'=>'Configurable classroom for training and presentations.','capacity'=>60,'mode'=>'hourly','price'=>420,'deposit'=>500,'amenities'=>['Wi-Fi','Projector','Air conditioning']],
                     ['code'=>'LBH-BOARD','name'=>'Executive Boardroom','type'=>'meeting-room','description'=>'Connected boardroom for leadership meetings.','capacity'=>14,'mode'=>'hourly','price'=>240,'amenities'=>['Wi-Fi','Projector','Air conditioning']],

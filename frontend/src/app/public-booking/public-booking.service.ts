@@ -13,7 +13,9 @@ export interface PublicOrganisation {
   currency: string;
   address: Record<string, string>;
   logo_url: string | null;
+  hero_image_url?: string | null;
   branding: Record<string, string>;
+  locations?: { name: string; city: string | null; address: string | null; lat: number; lng: number }[];
 }
 
 export interface PublicBookingOptions {
@@ -40,6 +42,21 @@ export interface PublicBookingResult {
   portal_url?: string | null;
 }
 
+export interface PublicMealPackage {
+  id: string; name: string; description: string | null; meal_type: string;
+  pricing_type: 'per_person' | 'fixed' | 'per_serving' | 'per_day'; price: number; currency: string; minimum_quantity: number;
+}
+export interface PackageStay {
+  branch_id: string; check_in: string; check_out: string; adults: number; children: number;
+  rooms: { room_type_id: string; rate_plan_id: string; quantity: number; adults: number; children: number }[];
+  extras: { extra_id: string; quantity: number; persons: number }[];
+}
+export interface PackageMeal { meal_package_id: string; quantity: number; days?: number; service_date: string; service_time?: string; }
+export interface PackageRequest { items: PublicSelection[]; stay?: PackageStay | null; catering: PackageMeal[]; }
+export interface PackageQuote {
+  currency: string; total: number; deposit: number;
+  lines: { type: 'space' | 'stay' | 'catering'; description: string; detail: string; quantity: number; total: number }[];
+}
 export interface PublicSelection {
   resource_id: string;
   start: string;
@@ -94,7 +111,7 @@ export interface PublicStayRequest {
   }[];
   extras: { extra_id: string; quantity: number; persons: number }[];
   special_requests: string;
-  customer: { name: string; email: string; phone: string }
+  customer: Record<string, string>;
   marketplace_ref?: string;
 }
 
@@ -131,5 +148,15 @@ export class PublicBookingService {
   }
   stayBook(slug: string, input: PublicStayRequest): Observable<PublicBookingResult> {
     return this.api.post(`public/${slug}/stays/book`, input);
+  }
+  /** Fixed-price meal packages that can be added to a package booking (empty when catering is off). */
+  mealPackages(slug: string): Observable<PublicMealPackage[]> {
+    return this.api.get(`public/${slug}/catering/packages`);
+  }
+  packageQuote(slug: string, input: PackageRequest): Observable<PackageQuote> {
+    return this.api.post(`public/${slug}/package-bookings/quote`, input);
+  }
+  packageRequest(slug: string, input: PackageRequest & Record<string, unknown>): Observable<PublicBookingResult> {
+    return this.api.post(`public/${slug}/package-bookings`, input);
   }
 }

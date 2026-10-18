@@ -1,7 +1,8 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Observable } from 'rxjs';
+import { Observable, Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ListQuery, Page, Pagination } from '../core/models/api.models';
 import { ApiService } from '../core/services/api.service';
 import { PermissionService } from '../core/services/permission.service';
@@ -14,9 +15,9 @@ import { PaginationComponent } from '../shared/components/pagination.component';
 import { TableSkeletonComponent } from '../shared/components/table-skeleton.component';
 import { errorMessage } from '../shared/utils/form-errors';
 
-export interface IndawoDocument { id: string; owner_type: string; owner_id: string; customer_id: string | null; category: string; title: string; original_name: string; mime_type: string; size_bytes: number; visibility: 'internal' | 'customer'; notes: string | null; created_at: string; }
-const CATEGORIES = ['contract', 'proof_of_payment', 'id_document', 'guest_list', 'event_plan', 'permit', 'invoice', 'other'];
-const OWNERS = ['customer', 'booking', 'stay', 'event', 'quotation', 'invoice', 'payment'];
+import { DOCUMENT_CATEGORIES, DOCUMENT_OWNERS, DocumentOwner, IndawoDocument } from './documents.models';
+
+export type { IndawoDocument } from './documents.models';
 
 /** Private document library. Files download only through the authenticated API. */
 @Component({
@@ -50,8 +51,15 @@ const OWNERS = ['customer', 'booking', 'stay', 'event', 'quotation', 'invoice', 
 
     <app-drawer [open]="uploadOpen()" title="Upload document" width="480px" (closed)="uploadOpen.set(false)">
       <div class="row g-3">
-        <div class="col-6"><label class="form-label" for="ot">Attach to</label><select id="ot" class="form-select" [(ngModel)]="form.owner_type">@for (o of owners; track o) { <option [value]="o">{{ o }}</option> }</select></div>
-        <div class="col-6"><label class="form-label" for="oid">Record ID</label><input id="oid" class="form-control" [(ngModel)]="form.owner_id" placeholder="UUID from the record" /></div>
+        <div class="col-5"><label class="form-label" for="ot">Attach to</label><select id="ot" class="form-select text-capitalize" [(ngModel)]="form.owner_type" (ngModelChange)="clearOwner()">@for (o of owners; track o) { <option [value]="o">{{ o }}</option> }</select></div>
+        <div class="col-7 position-relative"><label class="form-label" for="oid">Record</label>
+          @if (owner(); as o) {
+            <div class="form-control d-flex align-items-center gap-2"><div class="flex-grow-1 min-w-0"><strong class="d-block text-truncate small">{{ o.label }}</strong><small class="text-muted-2 d-block text-truncate">{{ o.detail }}</small></div><button type="button" class="btn btn-sm btn-link p-0" (click)="clearOwner()" aria-label="Change record"><i class="bi bi-x-lg"></i></button></div>
+          } @else {
+            <input id="oid" class="form-control" autocomplete="off" placeholder="Search by name or number" (input)="lookup($any($event.target).value)" (focus)="lookup($any($event.target).value)" />
+            @if (candidates().length) { <div class="list-group position-absolute w-100 shadow-sm" style="z-index: 5; max-height: 240px; overflow-y: auto">@for (c of candidates(); track c.id) { <button type="button" class="list-group-item list-group-item-action py-1" (click)="chooseOwner(c)"><strong class="d-block small">{{ c.label }}</strong><small class="text-muted-2">{{ c.detail }}</small></button> }</div> }
+          }
+        </div>
         <div class="col-6"><label class="form-label" for="dc">Category</label><select id="dc" class="form-select" [(ngModel)]="form.category">@for (c of categories; track c) { <option [value]="c">{{ c.replace('_', ' ') }}</option> }</select></div>
         <div class="col-6"><label class="form-label" for="dv">Visibility</label><select id="dv" class="form-select" [(ngModel)]="form.visibility"><option value="internal">Internal only</option><option value="customer">Share with customer</option></select></div>
         <div class="col-12"><label class="form-label" for="dt">Title</label><input id="dt" class="form-control" [(ngModel)]="form.title" /></div>
@@ -68,8 +76,11 @@ export class DocumentsPage {
   private readonly permissions = inject(PermissionService);
   protected readonly canUpload = this.permissions.can('document.upload');
   protected readonly canDelete = this.permissions.can('document.delete');
-  protected readonly categories = CATEGORIES;
-  protected readonly owners = OWNERS;
+  protected readonly categories = DOCUMENT_CATEGORIES;
+  protected readonly owners = DOCUMENT_OWNERS;
+  protected readonly owner = signal<DocumentOwner | null>(null);
+  protected readonly candidates = signal<DocumentOwner[]>([]);
+  private readonly ownerSearch = new Subject<string>();
   protected readonly documents = signal<IndawoDocument[]>([]);
   protected readonly pagination = signal<Pagination | null>(null);
   protected readonly loading = signal(true);
@@ -81,7 +92,15 @@ export class DocumentsPage {
   protected file: File | null = null;
   protected form = { owner_type: 'booking', owner_id: '', category: 'contract', visibility: 'internal', title: '' };
 
-  constructor() { this.load(); }
+  constructor() {
+    this.ownerSearch.pipe(debounceTime(250), switchMap((search) => this.api.get<DocumentOwner[]>('documents/owners', { owner_type: this.form.owner_type, search }).pipe(catchError((err) => { this.toast.error(errorMessage(err)); return of([]); }))), takeUntilDestroyed())
+      .subscribe((rows) => this.candidates.set(this.owner() ? [] : rows));
+    this.load();
+  }
+
+  protected lookup(search: string): void { this.ownerSearch.next(search); }
+  protected chooseOwner(owner: DocumentOwner): void { this.owner.set(owner); this.form.owner_id = owner.id; this.candidates.set([]); }
+  protected clearOwner(): void { this.owner.set(null); this.form.owner_id = ''; this.candidates.set([]); }
 
   protected load(): void {
     this.loading.set(true);
@@ -101,7 +120,7 @@ export class DocumentsPage {
     Object.entries(this.form).forEach(([k, v]) => data.append(k, v));
     this.busy.set(true);
     this.api.upload('documents', data).subscribe({
-      next: () => { this.busy.set(false); this.uploadOpen.set(false); this.file = null; this.toast.success('Document uploaded.'); this.load(); },
+      next: () => { this.busy.set(false); this.uploadOpen.set(false); this.file = null; this.clearOwner(); this.toast.success('Document uploaded.'); this.load(); },
       error: (err) => { this.busy.set(false); this.toast.error(errorMessage(err)); },
     });
   }

@@ -28,6 +28,7 @@ type Tab = 'quotations' | 'invoices';
   imports: [DecimalPipe, FormsModule, RouterLink, PageHeaderComponent, PaginationComponent, StatusBadgeComponent, TableSkeletonComponent, EmptyStateComponent, DrawerComponent, LineEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './finance.page.html',
+  styleUrl: './finance.page.scss',
 })
 export class FinancePage {
   private readonly finance = inject(FinanceService);
@@ -91,12 +92,33 @@ export class FinancePage {
     this.load();
   }
   protected onSearch(value: string): void { this.searchInput.next(value); }
+  /** Summary cards open the matching filtered list. */
+  protected showList(tab: Tab, status: string): void {
+    if (this.tab() !== tab) {
+      this.tab.set(tab);
+      this.router.navigate([tab === 'quotations' ? '/finance/quotations' : '/finance/invoices'], { replaceUrl: true });
+    }
+    this.filter(status);
+  }
+
+  /** Change in invoicing against the same point last month, e.g. +12; null when there is nothing to compare. */
+  protected trend(s: FinanceSummary): number | null {
+    return s.issued_last_month_to_date > 0 ? Math.round(((s.issued_this_month - s.issued_last_month_to_date) / s.issued_last_month_to_date) * 100) : null;
+  }
+
+  protected collectedShare(s: FinanceSummary): number {
+    return s.issued_this_month > 0 && s.collected_this_month !== null ? Math.min(100, Math.round((s.collected_this_month / s.issued_this_month) * 100)) : 0;
+  }
+
   protected filter(status: string): void { this.status.set(status); this.page.set(1); this.load(); }
   protected goTo(page: number): void { this.page.set(page); this.load(); }
 
   private load(): void {
     this.loading.set(true);
-    const query = { page: this.page(), per_page: 25, search: this.search(), status: this.status() };
+    // "outstanding" is every unpaid invoice (issued, partly paid or overdue).
+    const query = this.status() === 'outstanding'
+      ? { page: this.page(), per_page: 25, search: this.search(), outstanding: 1 }
+      : { page: this.page(), per_page: 25, search: this.search(), status: this.status() };
     const done = { error: (err: unknown) => { this.loading.set(false); this.toast.error(errorMessage(err)); } };
     if (this.tab() === 'quotations') {
       this.finance.quotations(query).subscribe({ ...done, next: (r) => { this.quotations.set(r.items); this.pagination.set(r.pagination); this.loading.set(false); } });

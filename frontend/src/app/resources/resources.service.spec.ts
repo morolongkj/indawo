@@ -26,6 +26,11 @@ describe('ResourcesService advanced management', () => {
     service.removeImage('r1', 2).subscribe();
     const remove = http.expectOne(`${base}/resources/r1/images/2`);
     expect(remove.request.method).toBe('DELETE'); remove.flush({ success: true, message: '', data: {}, errors: [] });
+
+    service.reorderImages('r1', [2, 0, 1]).subscribe();
+    const reorder = http.expectOne(`${base}/resources/r1/images/order`);
+    expect(reorder.request.method).toBe('PUT'); expect(reorder.request.body).toEqual({ order: [2, 0, 1] });
+    reorder.flush({ success: true, message: '', data: {}, errors: [] });
   });
 
   it('manages price rules', () => {

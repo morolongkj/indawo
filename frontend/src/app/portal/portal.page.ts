@@ -5,15 +5,16 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { ToastService } from '../core/services/toast.service';
 import { ConfirmService } from '../shared/components/confirm-dialog.component';
+import { GoogleSignInButtonComponent } from '../shared/components/google-sign-in-button.component';
 import { StatusBadgeComponent } from '../shared/components/status-badge.component';
 import { errorMessage } from '../shared/utils/form-errors';
 import { PortalService } from './portal.service';
 
-type Section = 'bookings' | 'stays' | 'events' | 'tickets' | 'quotations' | 'invoices' | 'payments' | 'documents' | 'profile';
+type Section = 'bookings' | 'stays' | 'events' | 'tickets' | 'quotations' | 'invoices' | 'payments' | 'documents' | 'reviews' | 'profile';
 const LABELS: Record<Section, { label: string; icon: string }> = {
   bookings: { label: 'My bookings', icon: 'bi-calendar-check' }, stays: { label: 'My stays', icon: 'bi-house-door' }, events: { label: 'My events', icon: 'bi-calendar-event' },
   tickets: { label: 'My tickets', icon: 'bi-ticket-perforated' }, quotations: { label: 'Quotations', icon: 'bi-file-earmark-text' }, invoices: { label: 'Invoices', icon: 'bi-receipt' },
-  payments: { label: 'Payments', icon: 'bi-credit-card' }, documents: { label: 'Documents', icon: 'bi-folder2-open' }, profile: { label: 'Profile', icon: 'bi-person' },
+  payments: { label: 'Payments', icon: 'bi-credit-card' }, documents: { label: 'Documents', icon: 'bi-folder2-open' }, reviews: { label: 'Reviews', icon: 'bi-star' }, profile: { label: 'Profile', icon: 'bi-person' },
 };
 
 // Loose shapes: the portal endpoints return customer-safe subsets.
@@ -22,7 +23,7 @@ type Row = Record<string, any>;
 /** Customer self-service portal for one organisation (/:slug/portal). */
 @Component({
   selector: 'app-portal-page',
-  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink, StatusBadgeComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink, StatusBadgeComponent, GoogleSignInButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrl: './portal.page.scss',
   templateUrl: './portal.page.html',
@@ -59,13 +60,30 @@ export class PortalPage {
     if (token) {
       this.portal.exchange(token).subscribe({
         next: () => { this.router.navigate([], { queryParams: {}, replaceUrl: true }); this.start(); },
-        error: (err) => { this.toast.error(errorMessage(err)); this.state.set('signin'); },
+        error: (err) => { this.toast.error(errorMessage(err)); this.showSignIn(); },
       });
     } else if (this.portal.token()) {
       this.start();
     } else {
-      this.state.set('signin');
+      this.showSignIn();
     }
+  }
+
+  protected readonly googleClientId = signal<string | null>(null);
+
+  private showSignIn(): void { this.state.set('signin'); this.loadSignInOptions(); }
+
+  private loadSignInOptions(): void {
+    if (this.googleClientId() !== null) return;
+    this.portal.options().subscribe({ next: (o) => this.googleClientId.set(o.google_client_id), error: () => this.googleClientId.set(null) });
+  }
+
+  protected signInWithGoogle(credential: string): void {
+    this.busy.set(true);
+    this.portal.google(credential).subscribe({
+      next: (session) => { this.busy.set(false); if (session.created) this.toast.success('Welcome! Your account has been created.'); this.start(); },
+      error: (err) => { this.busy.set(false); this.toast.error(errorMessage(err)); },
+    });
   }
 
   protected requestLink(): void {
@@ -73,7 +91,7 @@ export class PortalPage {
     this.portal.requestLink(this.email).subscribe({ next: () => { this.busy.set(false); this.state.set('sent'); }, error: (err) => { this.busy.set(false); this.toast.error(errorMessage(err)); } });
   }
 
-  protected signOut(): void { this.portal.signOut(); this.state.set('signin'); }
+  protected signOut(): void { this.portal.signOut(); this.showSignIn(); }
 
   private start(): void {
     this.portal.me().subscribe({
@@ -83,7 +101,7 @@ export class PortalPage {
         const preferred: Section = p.scope?.type === 'ticket_order' ? 'tickets' : p.scope?.type === 'invoice' ? 'invoices' : p.scope?.type === 'quotation' ? 'quotations' : 'bookings';
         this.open(p.sections.includes(preferred) ? preferred : ((p.sections[0] as Section) ?? 'profile'));
       },
-      error: () => { this.portal.signOut(); this.state.set('signin'); },
+      error: () => { this.portal.signOut(); this.showSignIn(); },
     });
   }
 
@@ -93,6 +111,7 @@ export class PortalPage {
     this.instructions.set(null);
     this.rows.set([]);
     if (section === 'profile') return;
+    if (section === 'reviews') { this.loadReviews(); return; }
     const path = { bookings: 'bookings', stays: 'stays', events: 'events', tickets: 'tickets', quotations: 'quotations', invoices: 'invoices', payments: 'payments', documents: 'documents' }[section];
     this.loading.set(true);
     const request: Observable<Row[]> = section === 'events'
@@ -122,6 +141,26 @@ export class PortalPage {
     }
   }
 
+  protected readonly reviewable = signal<Row[]>([]);
+  protected readonly reviewing = signal<Row | null>(null);
+  protected reviewForm = { rating: 5, title: '', body: '' };
+  protected readonly stars = [1, 2, 3, 4, 5];
+
+  private loadReviews(): void {
+    this.loading.set(true);
+    this.portal.get<{ reviews: Row[]; reviewable: Row[] }>('reviews').subscribe({
+      next: (r) => { this.rows.set(r.reviews); this.reviewable.set(r.reviewable); this.loading.set(false); },
+      error: (err) => { this.loading.set(false); this.toast.error(errorMessage(err)); },
+    });
+  }
+
+  protected startReview(booking: Row): void { this.reviewing.set(booking); this.reviewForm = { rating: 5, title: '', body: '' }; }
+
+  protected submitReview(): void {
+    const booking = this.reviewing(); if (!booking) return;
+    this.run(this.portal.post<Row>('reviews', { booking_id: booking['id'], ...this.reviewForm }), 'Thank you for your review!', () => { this.reviewing.set(null); this.loadReviews(); });
+  }
+
   protected bookingInvoices(bookingId: string): Row[] { return this.invoices().filter((i) => i['booking_id'] === bookingId); }
 
   protected async respond(accept: boolean): Promise<void> {
@@ -149,6 +188,10 @@ export class PortalPage {
     const form = new FormData();
     form.append('proof', this.proof);
     this.run(this.portal.post<Row>(`payments/${payment['id']}/proof`, form), 'Thank you — we will confirm your payment shortly.', () => { this.instructions.set(null); this.proof = null; this.showInvoice(this.detail()!['id']); });
+  }
+
+  protected downloadGuide(): void {
+    this.portal.download('help/manual', 'indawo-customer-guide.pdf').subscribe({ error: (e) => this.toast.error(errorMessage(e)) });
   }
 
   protected pdf(kind: 'invoice' | 'quotation' | 'ticket' | 'receipt' | 'document', row: Row): void {

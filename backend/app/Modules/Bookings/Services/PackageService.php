@@ -69,8 +69,9 @@ final class PackageService
                     if (! in_array($type, BookingPackageItemModel::COMPONENT_TYPES, true) || $description === '') {
                         throw new ValidationException('Each component needs a type and description.', ["components.{$i}" => 'Type and description are required.']);
                     }
+                    $reference = $this->reference($type, $c['reference_id'] ?? null, $i);
                     (new BookingPackageItemModel())->insert([
-                        'package_id' => $id, 'component_type' => $type, 'reference_id' => $c['reference_id'] ?? null,
+                        'package_id' => $id, 'component_type' => $type, 'reference_id' => $reference,
                         'description' => mb_substr($description, 0, 255), 'quantity' => max(1, (int) ($c['quantity'] ?? 1)),
                         'notes' => isset($c['notes']) ? mb_substr((string) $c['notes'], 0, 500) : null, 'sort_order' => $i,
                     ]);
@@ -82,6 +83,29 @@ final class PackageService
         service('audit')->log('booking_package.saved', 'booking_package', $id, null, array_intersect_key($row, array_flip(['name', 'pricing_type', 'price'])));
 
         return $this->find($id);
+    }
+
+    /**
+     * A component may point at the real thing it includes (a resource, room
+     * type or meal package) so public package requests can reserve it. The
+     * reference must exist in this organisation.
+     */
+    private function reference(string $type, mixed $id, int $index): ?string
+    {
+        if ($id === null || $id === '') {
+            return null;
+        }
+        $model = match ($type) {
+            'resource', 'equipment' => new \App\Modules\Resources\Models\ResourceModel(),
+            'room_type' => service('moduleService')->isEnabled('accommodation') ? new \App\Modules\Accommodation\Models\RoomTypeModel() : null,
+            'meal_package' => service('moduleService')->isEnabled('catering') ? new \App\Modules\Catering\Models\MealPackageModel() : null,
+            default => null,
+        };
+        if ($model === null || $model->find((string) $id) === null) {
+            throw new ValidationException('The linked item was not found.', ["components.{$index}.reference_id" => 'Unknown item.']);
+        }
+
+        return (string) $id;
     }
 
     /**

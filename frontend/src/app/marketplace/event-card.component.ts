@@ -1,11 +1,11 @@
-import { DatePipe, UpperCasePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe, UpperCasePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PublicEventSummary } from './marketplace.service';
 
 @Component({
   selector: 'app-event-card',
-  imports: [DatePipe, UpperCasePipe, RouterLink],
+  imports: [CurrencyPipe, DatePipe, UpperCasePipe, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <article class="listing-card">
@@ -19,6 +19,9 @@ import { PublicEventSummary } from './marketplace.service';
         <div class="listing-owner">by {{ event().tenant.name }}</div>
         <div class="listing-meta"><span><i class="bi bi-clock"></i> {{ event().starts_at | date: 'EEE d MMM, HH:mm' }}</span>@if (event().status === 'sold_out') { <span class="text-danger">Sold out</span> }</div>
         @if (event().summary) { <p class="small text-muted mb-0">{{ event().summary }}</p> }
+        @if (event().from_price !== null && event().from_price !== undefined) {
+          <div class="listing-price">@if (event().from_price === 0) { <strong>Free entry</strong> } @else { <span>Tickets from</span><strong>{{ event().from_price | currency: event().currency || 'LSL' : 'symbol-narrow' : '1.0-0' }}</strong> }</div>
+        }
       </div>
     </article>
   `,

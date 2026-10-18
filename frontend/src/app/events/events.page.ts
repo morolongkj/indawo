@@ -8,6 +8,7 @@ import { ModuleService } from '../core/services/module.service';
 import { PermissionService } from '../core/services/permission.service';
 import { ToastService } from '../core/services/toast.service';
 import { ConfirmService } from '../shared/components/confirm-dialog.component';
+import { RecordDocumentsComponent } from '../documents/record-documents.component';
 import { DrawerComponent } from '../shared/components/drawer.component';
 import { EmptyStateComponent } from '../shared/components/empty-state.component';
 import { PageHeaderComponent } from '../shared/components/page-header.component';
@@ -17,11 +18,11 @@ import { TableSkeletonComponent } from '../shared/components/table-skeleton.comp
 import { errorMessage } from '../shared/utils/form-errors';
 import { Attendee, EVENT_TYPES, EventsService, EventSession, IndawoEvent, SESSION_TYPES, TICKET_KINDS, TicketType } from './events.service';
 
-type Tab = 'details' | 'programme' | 'attendees' | 'tickets';
+type Tab = 'details' | 'programme' | 'attendees' | 'tickets' | 'documents';
 
 @Component({
   selector: 'app-events-page',
-  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink, PageHeaderComponent, PaginationComponent, StatusBadgeComponent, TableSkeletonComponent, EmptyStateComponent, DrawerComponent],
+  imports: [DatePipe, DecimalPipe, FormsModule, RouterLink, PageHeaderComponent, PaginationComponent, StatusBadgeComponent, TableSkeletonComponent, EmptyStateComponent, DrawerComponent, RecordDocumentsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './events.page.html',
 })
@@ -35,6 +36,7 @@ export class EventsPage {
   protected readonly canPublish = this.permissions.can('event.publish');
   protected readonly canAttendees = this.permissions.can('event.attendees.manage');
   protected readonly canTickets = computed(() => this.modules.isEnabled('ticketing') && this.permissions.can('ticket.view'));
+  protected readonly canDocuments = this.modules.isEnabled('documents') && this.permissions.can('document.view');
   protected readonly canManageTickets = this.permissions.can('ticket.manage');
   protected readonly eventTypes = EVENT_TYPES;
   protected readonly sessionTypes = SESSION_TYPES;

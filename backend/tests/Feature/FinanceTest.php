@@ -262,6 +262,32 @@ final class FinanceTest extends TestCase
         $this->assertStringStartsWith('%PDF', (string) $response->response()->getBody());
     }
 
+    public function testSummaryCardsReportReceivablesCollectionsAndPipeline(): void
+    {
+        $paid = $this->issuedInvoice(1000);
+        $late = $this->issuedInvoice(1000);
+        $this->expect($this->api('post', 'payments', $this->tenant['token'], ['invoice_id' => $paid['id'], 'provider' => 'cash', 'amount' => 500]), 201);
+        // Make the second invoice 10 days overdue.
+        (new \App\Modules\Finance\Models\InvoiceModel())->forTenant($this->tenant['tenant']['id'])
+            ->update($late['id'], ['status' => 'overdue', 'due_date' => date('Y-m-d', strtotime('-10 days'))]);
+        $quote = $this->createQuotation([['description' => 'Hall', 'quantity' => 1, 'unit_price' => 2000]]);
+        $this->expect($this->api('post', "finance/quotations/{$quote['id']}/send", $this->tenant['token'], ['valid_until' => date('Y-m-d', strtotime('+3 days'))]), 200);
+
+        $s = $this->expect($this->api('get', 'finance/summary', $this->tenant['token']), 200)['data'];
+        $this->assertSame(1500.0, (float) $s['outstanding']);
+        $this->assertSame(2, $s['outstanding_count']);
+        $this->assertSame(1000.0, (float) $s['overdue']);
+        $this->assertSame(10, $s['oldest_overdue_days']);
+        $this->assertSame(2000.0, (float) $s['issued_this_month']);
+        $this->assertSame(2, $s['issued_this_month_count']);
+        $this->assertSame(500.0, (float) $s['collected_this_month']);
+        $this->assertSame(1, $s['open_quotations']);
+
+        // The cards open filtered lists.
+        $this->assertSame([$quote['id']], array_column($this->expect($this->api('get', 'finance/quotations?status=open', $this->tenant['token']), 200)['data'], 'id'));
+        $this->assertCount(2, $this->expect($this->api('get', 'finance/invoices?outstanding=1', $this->tenant['token']), 200)['data']);
+    }
+
     private function createQuotation(array $items): array
     {
         return $this->expect($this->api('post', 'finance/quotations', $this->tenant['token'], [

@@ -6,6 +6,7 @@ use App\Core\Audit\AuditService;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
 use App\Core\Portal\PortalScope;
+use App\Core\Storage\StoragePath;
 use App\Core\Support\Paginator;
 use App\Core\Tenancy\TenantContext;
 use App\Modules\Documents\Models\DocumentModel;
@@ -31,6 +32,17 @@ final class DocumentService
         'customer' => ['customers', 'id'], 'booking' => ['bookings', 'customer_id'], 'stay' => ['accommodation_stays', 'customer_id'],
         'event' => ['events', 'customer_id'], 'quotation' => ['quotations', 'customer_id'], 'invoice' => ['invoices', 'customer_id'],
         'payment' => ['payments', 'customer_id'],
+    ];
+
+    /** owner type => [model, owning module, searchable columns] for the record picker */
+    private const LOOKUP = [
+        'customer' => [\App\Modules\Customers\Models\CustomerModel::class, 'customers', ['customer_number', 'name', 'organisation_name', 'email']],
+        'booking' => [\App\Modules\Bookings\Models\BookingModel::class, 'bookings', ['booking_number', 'title']],
+        'stay' => [\App\Modules\Accommodation\Models\StayModel::class, 'accommodation', ['group_name']],
+        'event' => [\App\Modules\Events\Models\EventModel::class, 'events', ['name', 'venue_name']],
+        'quotation' => [\App\Modules\Finance\Models\QuotationModel::class, 'finance', ['quotation_number', 'title']],
+        'invoice' => [\App\Modules\Finance\Models\InvoiceModel::class, 'finance', ['invoice_number']],
+        'payment' => [\App\Modules\Payments\Models\PaymentModel::class, 'payments', ['payment_number', 'external_reference']],
     ];
 
     public function __construct(private readonly TenantContext $context, private readonly AuditService $audit)
@@ -107,7 +119,7 @@ final class DocumentService
         $this->audit->log('document.deleted', 'document', $id, ['title' => $doc['title'], 'owner_type' => $doc['owner_type'], 'owner_id' => $doc['owner_id']]);
     }
 
-    /** @return array{0:string,1:string,2:string} path, name, mime — after tenant/customer checks */
+    /** @return array{0:string,1:string,2:string} storage key, name, mime — after tenant/customer checks */
     public function file(string $id, ?string $customerId = null): array
     {
         $doc = $this->load($id);
@@ -119,12 +131,12 @@ final class DocumentService
         }
         $prefix = 'uploads/tenants/' . $this->context->requireTenantId() . '/documents/';
         $path = (string) $doc['storage_path'];
-        if (! str_starts_with($path, $prefix) || str_contains($path, '..') || ! is_file(WRITEPATH . $path)) {
+        if (! StoragePath::within($path, $prefix)) {
             throw new NotFoundException('Document file not found.');
         }
         $this->audit->log('document.downloaded', 'document', $id, null, ['by' => $customerId !== null ? 'customer' : 'user']);
 
-        return [WRITEPATH . $path, $doc['original_name'], $doc['mime_type']];
+        return [$path, $doc['original_name'], $doc['mime_type']];
     }
 
     /** Documents shared with the signed-in portal customer. */
@@ -139,6 +151,55 @@ final class DocumentService
         $page['items'] = array_map([self::class, 'present'], $page['items']);
 
         return $page;
+    }
+
+    /**
+     * Records a document can be attached to, for the upload picker. Uses the
+     * owning modules' tenant- and branch-scoped models, and only offers
+     * types whose module is enabled.
+     *
+     * @return list<array{id:string, label:string, detail:string}>
+     */
+    public function owners(string $type, ?string $search, int $limit = 15): array
+    {
+        [$modelClass, $module, $columns] = self::LOOKUP[$type] ?? throw new ValidationException('Unknown document owner.', ['owner_type' => 'Unknown owner type.']);
+        if (! service('moduleService')->isEnabled($module, $this->context->requireTenantId())) {
+            return [];
+        }
+        $model = new $modelClass();
+        $search = trim((string) $search);
+        if ($search !== '') {
+            $model->groupStart();
+            foreach ($columns as $i => $column) {
+                $i === 0 ? $model->like($column, $search) : $model->orLike($column, $search);
+            }
+            if ($type === 'stay') {
+                $bookingIds = array_column((new \App\Modules\Bookings\Models\BookingModel())->select('id')
+                    ->groupStart()->like('booking_number', $search)->orLike('title', $search)->groupEnd()->findAll(50), 'id');
+                if ($bookingIds !== []) {
+                    $model->orWhereIn('booking_id', $bookingIds);
+                }
+            }
+            $model->groupEnd();
+        }
+        $rows = $model->orderBy('created_at', 'desc')->findAll($limit);
+        $customerIds = array_values(array_unique(array_filter(array_column($rows, 'customer_id'))));
+        $customers = $customerIds === [] ? [] : array_column((new \App\Modules\Customers\Models\CustomerModel())->whereIn('id', $customerIds)->findAll(), null, 'id');
+        $name = static fn (?string $id): string => isset($customers[$id]) ? \App\Modules\Customers\Services\CustomerService::present($customers[$id])['display_name'] : '';
+
+        return array_map(static function (array $row) use ($type, $name): array {
+            [$label, $detail] = match ($type) {
+                'customer' => [\App\Modules\Customers\Services\CustomerService::present($row)['display_name'], $row['customer_number'] . ($row['email'] ? ' · ' . $row['email'] : '')],
+                'booking' => [$row['title'], $row['booking_number'] . ' · ' . substr((string) $row['starts_at'], 0, 10)],
+                'stay' => [$row['group_name'] ?: ($name($row['customer_id']) ?: 'Stay'), $row['check_in_date'] . ' → ' . $row['check_out_date']],
+                'event' => [$row['name'], substr((string) $row['starts_at'], 0, 10) . ($row['venue_name'] ? ' · ' . $row['venue_name'] : '')],
+                'quotation' => [$row['title'], $row['quotation_number']],
+                'invoice' => [$row['invoice_number'] ?: 'Draft invoice', $name($row['customer_id']) . ' · ' . $row['currency'] . ' ' . number_format((float) $row['total'], 2)],
+                'payment' => [$row['payment_number'], $name($row['customer_id']) . ' · ' . $row['currency'] . ' ' . number_format((float) $row['amount'], 2)],
+            };
+
+            return ['id' => $row['id'], 'label' => (string) $label, 'detail' => trim((string) $detail, ' ·')];
+        }, $rows);
     }
 
     public static function present(array $doc): array
@@ -202,14 +263,11 @@ final class DocumentService
             throw new ValidationException('The PDF could not be read.', ['file' => 'Invalid PDF.']);
         }
         $dir = 'uploads/tenants/' . $this->context->requireTenantId() . '/documents/' . date('Y/m');
-        if (! is_dir(WRITEPATH . $dir)) {
-            mkdir(WRITEPATH . $dir, 0775, true);
-        }
         $name = bin2hex(random_bytes(16)) . '.' . $extension;
         $checksum = hash_file('sha256', $file->getTempName());
         $size = $file->getSize();
         $original = mb_substr(preg_replace('/[^A-Za-z0-9._ ()-]+/', '', $file->getClientName()) ?: 'document.' . $extension, 0, 191);
-        $file->move(WRITEPATH . $dir, $name);
+        service('storage')->private()->putFile($dir . '/' . $name, $file->getTempName(), $mime);
 
         return ['storage_path' => $dir . '/' . $name, 'original_name' => $original, 'mime_type' => $mime, 'size_bytes' => $size, 'checksum' => $checksum];
     }

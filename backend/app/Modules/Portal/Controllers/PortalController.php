@@ -17,7 +17,7 @@ final class PortalController extends ApiController
         $customer = CustomerService::present((new CustomerModel())->find(PortalScope::customerId()));
         $modules = service('moduleService');
         $sections = [];
-        foreach (['bookings' => 'bookings', 'stays' => 'accommodation', 'events' => 'events', 'tickets' => 'ticketing', 'quotations' => 'finance', 'invoices' => 'finance', 'payments' => 'payments', 'documents' => 'documents'] as $section => $module) {
+        foreach (['bookings' => 'bookings', 'stays' => 'accommodation', 'events' => 'events', 'tickets' => 'ticketing', 'quotations' => 'finance', 'invoices' => 'finance', 'payments' => 'payments', 'documents' => 'documents', 'reviews' => 'marketplace'] as $section => $module) {
             if ($modules->isEnabled($module, $tenant['id'])) {
                 $sections[] = $section;
             }

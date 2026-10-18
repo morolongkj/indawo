@@ -91,6 +91,11 @@ final class ResourcesController extends ApiController
         return $this->ok($this->service()->removeImage($id, (int) $index), 'Image removed.');
     }
 
+    public function reorderImages(string $id): ResponseInterface
+    {
+        return $this->ok($this->service()->reorderImages($id, $this->input()['order'] ?? null), 'Image order saved.');
+    }
+
     // ---- price rules ----
 
     private const RULE_RULES = [

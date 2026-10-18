@@ -10,7 +10,7 @@ Classification rule: a module is **COMPLETE** only when its migrations run (SQLi
 |---|---|---|
 | Authentication | **PARTIAL** | Login, JWT, rotating refresh with reuse detection, logout, change password, separate platform and customer token types. *Missing:* staff forgot/reset password and email verification. |
 | Multi-tenancy | **COMPLETE** | Fail-closed `TenantScopedModel` on every new table; raw aggregate queries add `tenant_id` explicitly; isolation tests in every module suite. |
-| Organisations | **COMPLETE** | Profile, branding, public slug. Custom domains are schema-only. |
+| Organisations | **COMPLETE** | Profile, branding, public slug, custom domains (DNS TXT verification, primary domain, automatic CORS, portal links and SPA routing on the domain; `custom_domains` feature). |
 | Branches | **COMPLETE** | Branch columns on all branch-owned business tables (quotations, invoices, payments, receipts, refunds, credit notes, events, ticket orders, catering, tasks). |
 | Users | **COMPLETE** | |
 | RBAC | **COMPLETE** | New granular permissions per module; new role-template grants (`operations.task.work` for Staff). Scanner role needs only `ticket.scan`. |
@@ -18,9 +18,9 @@ Classification rule: a module is **COMPLETE** only when its migrations run (SQLi
 | Module management | **COMPLETE** | All 20 modules available; disabling preserves data; re-enabling restores it (tested). |
 | Audit logs | **COMPLETE** | All new financial, event, ticket-scan, catering, task, document, notification-template, promotion, commission and subscription-payment actions are audited. |
 | Resources / Availability | **COMPLETE** | Nightly same-day (walk-in) arrivals fixed to use property dates. |
-| Customers | **COMPLETE** | Public flows now reuse a customer by email (one customer across bookings, tickets, invoices). Duplicate-merge UI not implemented. |
-| Bookings | **COMPLETE** (recurring series excluded) | Commercial transitions for quotations/payments, `appendItems` for one primary booking, packages, status event. Recurring series creation is not implemented. |
-| Public booking | **COMPLETE** | Policy dispositions now backed by Finance; marketplace referral; scoped portal link. |
+| Customers | **COMPLETE** | Public flows reuse a customer by email. Duplicate detection (email / phone / name) and merge screen: every `customer_id` reference is repointed, the duplicate is soft-deleted with a `merged_into_id` tombstone (`customer.merge`). |
+| Bookings | **COMPLETE** | Commercial transitions for quotations/payments, `appendItems` for one primary booking, packages, status event. Recurring series (daily/weekly/monthly, preview, skip clashing dates, cancel from a date) behind the `recurring_bookings` feature. |
+| Public booking | **COMPLETE** (single resources or a package: several spaces + rooms + catering in one booking) | Policy dispositions now backed by Finance; marketplace referral; scoped portal link. |
 | Accommodation | **COMPLETE** | Stays can attach to an existing booking; stays follow booking confirmation/cancellation (bug fix); extras flow into invoices. |
 | Housekeeping | **COMPLETE** | Assignment notifications; turnaround/inspection reporting. |
 | Quotations | **COMPLETE** | Versions, conversion to invoice and booking, PDF, portal acceptance. |
@@ -30,14 +30,14 @@ Classification rule: a module is **COMPLETE** only when its migrations run (SQLi
 | Ticketing | **COMPLETE** | Atomic inventory and check-in proven on MySQL. |
 | Catering | **COMPLETE** | |
 | Operations | **COMPLETE** | |
-| Documents | **COMPLETE** | Staff upload screen asks for the record ID; attaching from inside booking/event screens is a UX enhancement. |
+| Documents | **COMPLETE** | Attach and view documents inside the booking, customer and event screens; the Documents page picks the record by search. Files go through the storage layer (local disk or S3-compatible object storage). |
 | Notifications | **COMPLETE (in-app + email)** | SMS, push and WhatsApp are provider slots that skip and log until configured. |
 | Reporting | **COMPLETE** | Seven reports, CSV and PDF. |
-| Marketplace | **COMPLETE** | Stays/venues/events search modes, events and promoted listings on home. Ratings/reviews and maps not implemented. |
+| Marketplace | **COMPLETE** | Stays/venues/events search modes, events and promoted listings on home. Verified reviews (one per completed booking, optional moderation, public replies) with ratings on cards and storefronts; OpenStreetMap results map, "near me" radius search and sort by rating/distance/price from branch coordinates. |
 | Advertising | **COMPLETE** | All eight placements, impressions/clicks, price/billing reference/payment status. |
 | Promotions | **COMPLETE** | Five promotion types affecting discovery ordering; super-admin managed. |
 | Marketplace commissions | **COMPLETE (manual settlement)** | Configurable rates per source, ledger, settle/waive, tenant statement. Automatic collection from tenants is not implemented. |
-| Customer portal | **COMPLETE** | Bookings, stays, events, tickets, quotations, invoices, payments, documents, profile; sections follow enabled modules. |
+| Customer portal | **COMPLETE** (emailed links + optional Google sign-in/sign-up) | Bookings, stays, events, tickets, quotations, invoices, payments, documents, profile; sections follow enabled modules. |
 
 ## 2. Verification baseline
 
@@ -61,7 +61,7 @@ Classification rule: a module is **COMPLETE** only when its migrations run (SQLi
 
 ## 4. Known gaps (see completion report)
 
-Staff password reset / email verification · recurring booking series · online payment gateways · automatic SaaS card billing · SMS/push/WhatsApp providers · customer duplicate merge · ratings/reviews and maps · deeper frontend component tests (current specs cover services and pure logic).
+Staff password reset / email verification · online payment gateways · automatic SaaS card billing · SMS/push/WhatsApp providers · deeper frontend component tests (current specs cover services and pure logic).
 
 ## 5. Keeping this file current
 

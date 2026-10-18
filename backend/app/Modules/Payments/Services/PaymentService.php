@@ -7,6 +7,7 @@ use App\Core\Exceptions\ConflictException;
 use App\Core\Exceptions\ForbiddenException;
 use App\Core\Exceptions\NotFoundException;
 use App\Core\Exceptions\ValidationException;
+use App\Core\Storage\StoragePath;
 use App\Core\Support\DocumentNumberService;
 use App\Core\Support\Money;
 use App\Core\Support\Paginator;
@@ -173,8 +174,8 @@ final class PaymentService
         }
         $stored = $this->storeProof($file);
         Transaction::run(function () use ($payment, $stored): void {
-            if ($payment['proof_path'] && is_file(WRITEPATH . $payment['proof_path'])) {
-                @unlink(WRITEPATH . $payment['proof_path']);
+            if (StoragePath::within($payment['proof_path'], 'uploads/tenants/' . $this->context->requireTenantId() . '/payments/')) {
+                service('storage')->private()->delete($payment['proof_path']);
             }
             (new PaymentModel())->update($payment['id'], [...$stored, 'status' => 'awaiting_review', 'rejection_reason' => null, 'proof_uploaded_at' => date('Y-m-d H:i:s')]);
             $this->audit->log('payment.proof_uploaded', 'payment', $payment['id'], ['status' => $payment['status']], ['status' => 'awaiting_review', 'proof_name' => $stored['proof_name']]);
@@ -298,7 +299,7 @@ final class PaymentService
         return $this->find($payment['id']);
     }
 
-    /** @return array{0:string,1:string,2:string} absolute path, download name, mime */
+    /** @return array{0:string,1:string,2:string} storage key, download name, mime */
     public function proofFile(string $id, ?string $customerId = null): array
     {
         $payment = $this->load($id);
@@ -307,11 +308,11 @@ final class PaymentService
         }
         $prefix = 'uploads/tenants/' . $this->context->requireTenantId() . '/payments/';
         $path = (string) $payment['proof_path'];
-        if ($path === '' || ! str_starts_with($path, $prefix) || str_contains($path, '..') || ! is_file(WRITEPATH . $path)) {
+        if (! StoragePath::within($path, $prefix)) {
             throw new NotFoundException('Proof of payment not found.');
         }
 
-        return [WRITEPATH . $path, $payment['proof_name'] ?: basename($path), $payment['proof_mime'] ?: 'application/octet-stream'];
+        return [$path, $payment['proof_name'] ?: basename($path), $payment['proof_mime'] ?: 'application/octet-stream'];
     }
 
     public function receiptPdf(string $receiptId, ?string $customerId = null): array
@@ -530,13 +531,10 @@ final class PaymentService
             throw new ValidationException('Proof of payment must be a PDF, PNG, JPG or WEBP file.', ['proof' => 'Unsupported file type.']);
         }
         $dir = 'uploads/tenants/' . $this->context->requireTenantId() . '/payments';
-        if (! is_dir(WRITEPATH . $dir)) {
-            mkdir(WRITEPATH . $dir, 0775, true);
-        }
         $name = bin2hex(random_bytes(16)) . '.' . $allowed;
         $size = $file->getSize();
         $original = preg_replace('/[^A-Za-z0-9._ -]+/', '', $file->getClientName()) ?: 'proof.' . $allowed;
-        $file->move(WRITEPATH . $dir, $name);
+        service('storage')->private()->putFile($dir . '/' . $name, $file->getTempName(), $mime);
 
         return ['proof_path' => $dir . '/' . $name, 'proof_name' => mb_substr($original, 0, 191), 'proof_mime' => $mime, 'proof_size' => $size];
     }

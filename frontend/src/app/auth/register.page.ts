@@ -13,25 +13,30 @@ import { applyServerErrors, errorMessage } from '../shared/utils/form-errors';
   template: `
     <div class="auth">
       <aside class="auth-aside">
-        <div class="brand"><span class="mark">I</span> Indawo</div>
-        <div>
+        <a routerLink="/" class="brand" aria-label="Indawo home"><span class="mark"><i class="bi bi-geo-alt-fill"></i></span>indawo</a>
+        <div class="aside-copy">
+          <span class="kicker">LIST YOUR BUSINESS</span>
           <h2>Start your <span class="accent">free trial</span>.</h2>
-          <ul class="list-unstyled mt-3 mb-0 d-grid gap-2">
-            <li><i class="bi bi-check2 text-warning me-2"></i>No card required</li>
-            <li><i class="bi bi-check2 text-warning me-2"></i>Turn on only the modules you need</li>
-            <li><i class="bi bi-check2 text-warning me-2"></i>Your own public booking page</li>
+          <ul class="aside-points">
+            <li><i class="bi bi-credit-card-2-front"></i><span><strong>No card required</strong>Try everything before you decide.</span></li>
+            <li><i class="bi bi-grid-1x2"></i><span><strong>Only the modules you need</strong>Rooms, venues, events, catering and more.</span></li>
+            <li><i class="bi bi-globe2"></i><span><strong>Your own booking page</strong>Branded, and listed on the marketplace if you like.</span></li>
           </ul>
         </div>
-        <p class="small mb-0 opacity-75">© Indawo</p>
+        <p class="aside-foot">© Indawo · <a routerLink="/how-it-works" [queryParams]="{ for: 'businesses' }">How it works</a></p>
       </aside>
 
       <main class="auth-main">
+        <div class="auth-top">
+          <a routerLink="/" class="brand brand-dark d-lg-none" aria-label="Indawo home"><span class="mark"><i class="bi bi-geo-alt-fill"></i></span>indawo</a>
+          <a routerLink="/" class="back-link"><i class="bi bi-arrow-left"></i>Back to Indawo</a>
+        </div>
         <div class="auth-card">
-          <h1 class="h3 mb-1">Create your organisation</h1>
-          <p class="text-muted-2 mb-4">It takes less than a minute.</p>
+          <h1>Create your organisation</h1>
+          <p class="lead-text">It takes less than a minute.</p>
 
           @if (error()) {
-            <div class="alert alert-danger py-2 small" role="alert">{{ error() }}</div>
+            <div class="auth-alert" role="alert"><i class="bi bi-exclamation-circle"></i><span>{{ error() }}</span></div>
           }
 
           <form [formGroup]="form" (ngSubmit)="submit()" novalidate>

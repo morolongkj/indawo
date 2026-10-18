@@ -12,6 +12,7 @@ use App\Core\Features\FeatureService;
 use App\Core\Modules\ModuleRegistry;
 use App\Core\Modules\ModuleService;
 use App\Core\Modules\NavigationService;
+use App\Core\Storage\StorageManager;
 use App\Core\Subscriptions\SubscriptionService;
 use App\Core\Tenancy\TenantContext;
 use CodeIgniter\Config\BaseService;
@@ -101,5 +102,23 @@ class Services extends BaseService
                 static::subscriptionService(),
                 static::navigationService(),
             );
+    }
+
+    /** DNS lookups for custom domain verification. */
+    public static function domainVerifier(bool $getShared = true): \App\Modules\Organisations\Services\DomainVerifier
+    {
+        return $getShared ? static::getSharedInstance('domainVerifier') : new \App\Modules\Organisations\Services\DomainVerifier();
+    }
+
+    /** Verifies Google ID tokens for customer portal sign-in. */
+    public static function googleTokenVerifier(bool $getShared = true): \App\Modules\Portal\Services\GoogleIdTokenVerifier
+    {
+        return $getShared ? static::getSharedInstance('googleTokenVerifier') : new \App\Modules\Portal\Services\GoogleIdTokenVerifier(config(Indawo::class)->googleClientId);
+    }
+
+    /** File storage disks (local disk or S3-compatible object storage). */
+    public static function storage(bool $getShared = true): StorageManager
+    {
+        return $getShared ? static::getSharedInstance('storage') : new StorageManager(config(Storage::class));
     }
 }

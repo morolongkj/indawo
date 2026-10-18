@@ -81,9 +81,9 @@ class DemoSeeder extends Seeder
         service('tenantContext')->runAs($tenant, static function () {
             $branches = new BranchModel();
             $main     = $branches->where('code', 'MAIN')->first();
-            $branches->update($main['id'], ['code' => 'MSU', 'city' => 'Maseru', 'address_line1' => 'Kingsway Road']);
+            $branches->update($main['id'], ['code' => 'MSU', 'city' => 'Maseru', 'address_line1' => 'Kingsway Road', 'latitude' => -29.3151, 'longitude' => 27.4869]);
             $roma = (new BranchModel())->create([
-                'name' => 'Roma Lodge', 'code' => 'ROM', 'city' => 'Roma', 'country' => 'LS', 'timezone' => 'Africa/Maseru',
+                'name' => 'Roma Lodge', 'code' => 'ROM', 'city' => 'Roma', 'country' => 'LS', 'timezone' => 'Africa/Maseru', 'latitude' => -29.4469, 'longitude' => 27.7241,
                 'is_main' => 0, 'is_active' => 1,
             ]);
 

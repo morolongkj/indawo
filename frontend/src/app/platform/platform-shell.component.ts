@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { SessionService } from '../core/auth/session.service';
 import { AuthService } from '../core/auth/auth.service';
+import { ApiService } from '../core/services/api.service';
 
 @Component({
   selector: 'app-platform-shell',
@@ -32,6 +33,7 @@ import { AuthService } from '../core/auth/auth.service';
           <button class="btn btn-link text-body d-lg-none px-2" aria-label="Open menu" (click)="sidebarOpen.set(true)"><i class="bi bi-list fs-4"></i></button>
           <div class="ms-auto d-flex align-items-center gap-3">
             <span class="small text-muted-2 d-none d-sm-inline">{{ session.user()?.email }}</span>
+            <button class="btn btn-sm btn-link text-decoration-none" (click)="downloadManual()"><i class="bi bi-book me-1"></i>User manual</button>
             <button class="btn btn-sm btn-outline-secondary" (click)="logout()"><i class="bi bi-box-arrow-right me-1"></i>Sign out</button>
           </div>
         </header>
@@ -43,6 +45,7 @@ import { AuthService } from '../core/auth/auth.service';
 export class PlatformShellComponent {
   protected readonly session = inject(SessionService);
   private readonly auth = inject(AuthService);
+  private readonly api = inject(ApiService);
   protected readonly sidebarOpen = signal(false);
 
   protected readonly items = [
@@ -58,6 +61,10 @@ export class PlatformShellComponent {
 
   constructor() {
     inject(Router).events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => this.sidebarOpen.set(false));
+  }
+
+  protected downloadManual(): void {
+    this.api.download('platform/help/manual', 'indawo-user-manual-super-admin.pdf').subscribe();
   }
 
   protected logout(): void {

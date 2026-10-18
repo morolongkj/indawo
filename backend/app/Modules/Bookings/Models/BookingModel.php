@@ -16,6 +16,6 @@ class BookingModel extends TenantScopedModel
     protected $allowedFields = [
         'branch_id', 'customer_id', 'booking_number', 'title', 'status', 'source', 'currency', 'attendee_count',
         'starts_at', 'ends_at', 'subtotal', 'discount', 'tax', 'total', 'deposit_required', 'hold_expires_at',
-        'notes', 'internal_notes', 'created_by', 'cancelled_at', 'cancelled_by', 'cancellation_reason',
+        'notes', 'internal_notes', 'created_by', 'cancelled_at', 'cancelled_by', 'cancellation_reason', 'series_id', 'series_index',
     ];
 }

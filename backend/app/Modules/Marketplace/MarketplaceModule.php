@@ -44,6 +44,7 @@ final class MarketplaceModule extends ModuleDefinition
     {
         return [
             'marketplace.manage' => 'Manage marketplace listing',
+            'marketplace.reviews.manage' => 'Moderate and reply to customer reviews',
         ];
     }
 
@@ -55,10 +56,36 @@ final class MarketplaceModule extends ModuleDefinition
         ]];
     }
 
+    public function defaultConfiguration(): array
+    {
+        return ['review_moderation' => false];
+    }
+
+    public function navigation(): array
+    {
+        return [
+            ['key' => 'reviews', 'label' => 'Reviews', 'icon' => 'bi-star', 'route' => '/reviews', 'permission' => 'marketplace.reviews.manage', 'section' => 'Insights', 'order' => 60],
+        ];
+    }
+
+    public function publicRoutes(RouteCollection $routes): void
+    {
+        $routes->get('(:segment)/reviews', '\App\Modules\Marketplace\Controllers\ReviewsController::publicIndex');
+    }
+
+    public function portalRoutes(RouteCollection $routes): void
+    {
+        $routes->get('reviews', '\App\Modules\Marketplace\Controllers\ReviewsController::portalIndex');
+        $routes->post('reviews', '\App\Modules\Marketplace\Controllers\ReviewsController::portalCreate');
+    }
+
     public function routes(RouteCollection $routes): void
     {
         $routes->get('marketplace/commissions', '\App\Modules\Marketplace\Controllers\MarketplaceBillingController::commissions', ['filter' => 'permission:marketplace.manage']);
         $routes->get('marketplace/promotions', '\App\Modules\Marketplace\Controllers\MarketplaceBillingController::promotions', ['filter' => 'permission:marketplace.manage']);
+        $routes->get('marketplace/reviews', '\App\Modules\Marketplace\Controllers\ReviewsController::index', ['filter' => 'permission:marketplace.reviews.manage']);
+        $routes->post('marketplace/reviews/(:uuid)/status', '\App\Modules\Marketplace\Controllers\ReviewsController::moderate/$1', ['filter' => 'permission:marketplace.reviews.manage']);
+        $routes->put('marketplace/reviews/(:uuid)/response', '\App\Modules\Marketplace\Controllers\ReviewsController::respond/$1', ['filter' => 'permission:marketplace.reviews.manage']);
         $routes->get('marketplace/profile', '\App\Modules\Marketplace\Controllers\MarketplaceSettingsController::show', ['filter' => 'permission:marketplace.manage']);
         $routes->put('marketplace/profile', '\App\Modules\Marketplace\Controllers\MarketplaceSettingsController::update', ['filter' => 'permission:marketplace.manage']);
     }

@@ -108,6 +108,10 @@ class Cors extends BaseConfig
         parent::__construct();
 
         // Origins come from Config\Indawo (indawo.corsAllowedOrigins in .env).
-        $this->default['allowedOrigins'] = config(Indawo::class)->allowedOrigins();
+        // Verified custom domains are added automatically.
+        $this->default['allowedOrigins'] = array_values(array_unique([
+            ...config(Indawo::class)->allowedOrigins(),
+            ...\App\Modules\Organisations\Services\DomainResolver::verifiedOrigins(),
+        ]));
     }
 }

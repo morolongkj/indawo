@@ -32,9 +32,20 @@ export class PortalService {
   requestLink(email: string): Observable<unknown> { return this.api.post(`public/${this.slug}/portal/request-link`, { email }); }
 
   exchange(token: string): Observable<{ access_token: string; scope: string | null }> {
-    return this.api.post<{ access_token: string; scope: string | null }>(`public/${this.slug}/portal/session`, { token }).pipe(
-      map((session) => { try { sessionStorage.setItem(`indawo.portal.${this.slug}`, session.access_token); } catch { /* storage unavailable */ } return session; }),
-    );
+    return this.api.post<{ access_token: string; scope: string | null }>(`public/${this.slug}/portal/session`, { token }).pipe(map((session) => this.store(session)));
+  }
+
+  /** Sign-in options for this organisation (Google client ID when offered). */
+  options(): Observable<{ google_client_id: string | null }> { return this.api.get(`public/${this.slug}/portal/options`); }
+
+  /** Exchanges a Google ID token for a portal session; signs up new customers. */
+  google(credential: string): Observable<{ access_token: string; scope: string | null; created: boolean }> {
+    return this.api.post<{ access_token: string; scope: string | null; created: boolean }>(`public/${this.slug}/portal/google`, { credential }).pipe(map((session) => this.store(session)));
+  }
+
+  private store<T extends { access_token: string }>(session: T): T {
+    try { sessionStorage.setItem(`indawo.portal.${this.slug}`, session.access_token); } catch { /* storage unavailable */ }
+    return session;
   }
 
   signOut(): void { try { sessionStorage.removeItem(`indawo.portal.${this.slug}`); } catch { /* ignore */ } this.profile.set(null); }

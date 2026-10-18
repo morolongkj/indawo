@@ -52,7 +52,16 @@ export interface Payment {
   receipt: { id: string; receipt_number: string } | null; refunds?: Refund[];
 }
 export interface PaymentMethod { key: string; label: string; capabilities: { customer_initiated: boolean; requires_proof: boolean; online: boolean; refunds: boolean }; }
-export interface FinanceSummary { outstanding: number; overdue: number; overdue_count: number; issued_this_month: number; open_quotations: number; open_quotation_value: number; currency: string; }
+export interface FinanceSummary {
+  currency: string;
+  outstanding: number; outstanding_count: number;
+  overdue: number; overdue_count: number; oldest_overdue_days: number | null;
+  issued_this_month: number; issued_this_month_count: number; issued_last_month_to_date: number;
+  /** Null when the Payments module is off. */
+  collected_this_month: number | null;
+  open_quotations: number; open_quotation_value: number; quotations_expiring_soon: number;
+  draft_invoices: number;
+}
 export interface FinanceSettings {
   deposit_policy: 'none' | 'resource' | 'fixed' | 'percentage' | 'full'; deposit_value: number; payment_terms_days: number; default_tax_rate: number;
   tax_label: string; prices_include_tax: boolean; quotation_validity_days: number; confirm_booking_on_deposit: boolean;

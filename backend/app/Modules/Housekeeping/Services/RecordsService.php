@@ -49,9 +49,8 @@ final class RecordsService
         if ($file->getSizeByUnit('kb') > $maxKb) throw new ValidationException("Evidence must be smaller than {$maxKb} KB.", ['photo' => 'Image is too large.']);
         $dir = 'uploads/tenants/' . $this->context->requireTenantId() . '/housekeeping';
         $name = bin2hex(random_bytes(16)) . '.' . $allowed[$mime];
-        if (! is_dir(WRITEPATH . $dir)) mkdir(WRITEPATH . $dir, 0775, true);
-        $file->move(WRITEPATH . $dir, $name);
         $path = $dir . '/' . $name;
+        service('storage')->private()->putFile($path, $file->getTempName(), $mime);
         (new IssueModel())->update($id, ['photo_path' => $path]);
         $this->audit->log('housekeeping.issue_photo_added', 'housekeeping_issue', $id, ['photo_path' => $issue['photo_path']], ['photo_path' => $path]);
         return $this->presentIssue((new IssueModel())->find($id));
@@ -62,8 +61,8 @@ final class RecordsService
         $issue = (new IssueModel())->find($id) ?? throw new NotFoundException('Issue not found.');
         $path = $issue['photo_path'];
         $prefix = 'uploads/tenants/' . $this->context->requireTenantId() . '/housekeeping/';
-        if (! $path || ! str_starts_with($path, $prefix) || str_contains($path, '..') || ! is_file(WRITEPATH . $path)) throw new NotFoundException('Issue evidence not found.');
-        return WRITEPATH . $path;
+        if (! \App\Core\Storage\StoragePath::within($path, $prefix)) throw new NotFoundException('Issue evidence not found.');
+        return $path;
     }
 
     public function lostFound(): array { return (new LostFoundModel())->orderBy('found_at', 'desc')->findAll(); }

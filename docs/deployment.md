@@ -46,12 +46,43 @@ Recommended layout: `app.example.com` → Angular build, `api.example.com` → `
 | `indawo.corsAllowedOrigins` | Comma-separated SPA origins. |
 | `database.default.*` | MySQL 8 (InnoDB, utf8mb4). |
 | `email.fromEmail`, `email.fromName`, `email.protocol = smtp`, `email.SMTPHost/User/Pass/Port/Crypto` | Outbound email. Without `fromEmail` messages are logged, not sent. |
+| `storage.driver` | `local` (default) or `s3`. See *Object storage* below. |
+| `indawo.googleClientId` | Optional OAuth **web** client ID for "Sign in with Google" in the customer portal. In Google Cloud Console add the SPA origins (and verified custom domains) as *Authorised JavaScript origins*. Organisations can switch it off with the `customer_google_sign_in` feature. |
+| `indawo.customDomainTarget` | Hostname organisations point their custom domain's CNAME at, e.g. `domains.indawo.co.ls`. Shown in the domain settings screen. |
+| `indawo.platformDomains` | Comma-separated platform hostnames that can never be claimed as custom domains (the `frontendUrl` and CORS hosts are always included). |
 
 ### Files and permissions
 
-* `writable/` must be writable by PHP and **never** web-served: it holds logs, cache, sessions and private uploads (documents, payment proofs, housekeeping evidence).
+* `writable/` must be writable by PHP and **never** web-served: it holds logs, cache, sessions and — with the `local` storage driver — private uploads (documents, payment proofs, housekeeping evidence).
 * Only `public/` is the document root for the API.
-* Back up the database and `writable/uploads/` together.
+* Back up the database and `writable/uploads/` together (or the object storage buckets when `storage.driver = s3`).
+
+### Object storage (optional)
+
+Private files can live in any S3-compatible bucket (AWS S3, Cloudflare R2, Backblaze B2, Wasabi, DigitalOcean Spaces, MinIO). No SDK is needed.
+
+| Key | Purpose |
+|---|---|
+| `storage.driver = s3` | Turn object storage on. |
+| `storage.s3Endpoint` | e.g. `https://<account>.r2.cloudflarestorage.com`; empty means AWS for `s3Region`. |
+| `storage.s3Region` | e.g. `af-south-1`; `auto` for R2. |
+| `storage.s3Bucket` | **Private** bucket for documents, payment proofs and housekeeping evidence. Never make it public. |
+| `storage.s3Key`, `storage.s3Secret` | Access key with read/write/delete on the bucket(s). |
+| `storage.s3PathStyle` | `true` (default) for MinIO and most non-AWS providers; `false` for AWS virtual-hosted URLs. |
+| `storage.s3Prefix` | Optional key prefix, e.g. `production`. |
+| `storage.s3ServerSideEncryption` | `true` to request AES256 encryption at rest. |
+| `storage.s3PublicBucket`, `storage.publicUrl` | Optional: a publicly readable bucket and its CDN/website URL for logos, resource photos and adverts. Without both, public images stay in `public/uploads`. |
+| `storage.localFallback` | `true` (default): files not yet in the bucket are still served from local disk. |
+
+Database paths do not change. After switching, copy existing files once (safe to re-run; `--dry-run` lists them, `--delete-local` frees disk after each confirmed copy):
+
+```bash
+php spark indawo:storage-sync
+```
+
+### Custom domains
+
+Organisations on a plan with the `custom_domains` feature add a domain under **Settings → Custom domains**. They prove ownership with a TXT record at `_indawo-verify.<domain>` and point a CNAME at `indawo.customDomainTarget`. The web server must accept those hosts and serve the SPA (and, with a same-origin `apiUrl`, the API) for them — for example a catch-all virtual host with on-demand TLS (Caddy, Cloudflare for SaaS, or a wildcard certificate). Verified domains are added to CORS automatically, emailed portal links use the primary domain, and opening the domain takes visitors straight to the organisation's page. List any platform hosts in `platformHosts` in `environment.prod.ts` to skip the domain lookup there.
 
 ## Frontend
 

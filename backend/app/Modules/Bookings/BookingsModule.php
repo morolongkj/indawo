@@ -100,6 +100,13 @@ final class BookingsModule extends ModuleDefinition
         $routes->post('booking-packages', '\App\Modules\Bookings\Controllers\PackagesController::save', ['filter' => 'permission:booking.packages.manage']);
         $routes->get('booking-packages/(:uuid)', '\App\Modules\Bookings\Controllers\PackagesController::show/$1', ['filter' => 'permission:booking.view']);
         $routes->put('booking-packages/(:uuid)', '\App\Modules\Bookings\Controllers\PackagesController::save/$1', ['filter' => 'permission:booking.packages.manage']);
+        $routes->group('booking-series', ['namespace' => 'App\Modules\Bookings\Controllers'], static function (RouteCollection $routes): void {
+            $routes->get('', 'BookingSeriesController::index', ['filter' => 'permission:booking.view']);
+            $routes->post('preview', 'BookingSeriesController::preview', ['filter' => 'permission:booking.create']);
+            $routes->post('', 'BookingSeriesController::create', ['filter' => 'permission:booking.create']);
+            $routes->get('(:uuid)', 'BookingSeriesController::show/$1', ['filter' => 'permission:booking.view']);
+            $routes->post('(:uuid)/cancel', 'BookingSeriesController::cancel/$1', ['filter' => 'permission:booking.cancel']);
+        });
         $routes->group('bookings', ['namespace' => 'App\Modules\Bookings\Controllers'], static function (RouteCollection $routes): void {
             $routes->get('', 'BookingsController::index', ['filter' => 'permission:booking.view']);
             $routes->post('', 'BookingsController::create', ['filter' => 'permission:booking.create']);
@@ -119,6 +126,11 @@ final class BookingsModule extends ModuleDefinition
             $routes->post('availability', 'PublicBookingsController::availability');
             $routes->post('pricing/quote', 'PublicBookingsController::quote');
             $routes->post('bookings', 'PublicBookingsController::create');
+            $routes->post('package-bookings/quote', 'PublicBookingsController::packageQuote');
+            $routes->post('package-bookings', 'PublicBookingsController::packageCreate');
+            $routes->get('offered-packages', 'PublicBookingsController::offeredPackages/$1');
+            $routes->post('offered-packages/(:uuid)/quote', 'PublicBookingsController::offeredPackageQuote/$1/$2');
+            $routes->post('offered-packages/(:uuid)/request', 'PublicBookingsController::offeredPackageRequest/$1/$2');
         });
     }
 

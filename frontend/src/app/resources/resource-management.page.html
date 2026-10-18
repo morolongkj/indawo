@@ -6,10 +6,28 @@
   <div class="row g-4">
     <div class="col-12">
       <section class="card">
-        <div class="card-header d-flex align-items-center"><span>Images</span>@if (canManage) { <label class="btn btn-sm btn-outline-primary ms-auto"><i class="bi bi-upload me-1"></i>Upload<input type="file" accept="image/png,image/jpeg,image/webp" hidden [disabled]="busy()" (change)="upload($event)" /></label> }</div>
+        <div class="card-header d-flex align-items-center gap-2"><span>Images</span><span class="badge text-bg-light">{{ item.images.length }} / {{ maxImages }}</span>@if (canManage) { <label class="btn btn-sm btn-outline-primary ms-auto" [class.disabled]="busy() || item.images.length >= maxImages"><i class="bi bi-upload me-1"></i>{{ busy() ? 'Working…' : 'Upload' }}<input type="file" accept="image/png,image/jpeg,image/webp" multiple hidden [disabled]="busy() || item.images.length >= maxImages" (change)="upload($event)" /></label> }</div>
         <div class="card-body">
-          @if (!item.image_urls.length) { <app-empty-state icon="bi-images" title="No images" description="Add images for staff and the public booking page." /> }
-          @else { <div class="image-grid">@for (url of item.image_urls; track url; let index = $index) { <figure><img [src]="url" [alt]="item.name + ' image ' + (index + 1)" />@if (canManage) { <button class="btn btn-sm btn-danger" type="button" aria-label="Remove image" (click)="removeImage(index)"><i class="bi bi-trash"></i></button> }</figure> }</div> }
+          @if (!item.image_urls.length) { <app-empty-state icon="bi-images" title="No images" description="Add up to 12 photos for staff and the public booking page. The first photo is the cover." /> }
+          @else {
+            <div class="image-grid">
+              @for (url of item.image_urls; track url; let index = $index, first = $first, last = $last) {
+                <figure>
+                  <button type="button" class="image-open" [attr.aria-label]="'View image ' + (index + 1)" (click)="preview(index)"><img [src]="url" [alt]="item.name + ' image ' + (index + 1)" /></button>
+                  @if (first) { <span class="badge text-bg-primary cover-badge">Cover</span> }
+                  @if (canManage) {
+                    <div class="image-actions">
+                      <button class="btn btn-sm btn-light" type="button" aria-label="Move image earlier" [disabled]="busy() || first" (click)="moveImage(index, index - 1)"><i class="bi bi-arrow-left"></i></button>
+                      <button class="btn btn-sm btn-light" type="button" aria-label="Move image later" [disabled]="busy() || last" (click)="moveImage(index, index + 1)"><i class="bi bi-arrow-right"></i></button>
+                      @if (!first) { <button class="btn btn-sm btn-light" type="button" aria-label="Make cover image" title="Make cover" [disabled]="busy()" (click)="moveImage(index, 0)"><i class="bi bi-star"></i></button> }
+                      <button class="btn btn-sm btn-danger ms-auto" type="button" aria-label="Remove image" [disabled]="busy()" (click)="removeImage(index)"><i class="bi bi-trash"></i></button>
+                    </div>
+                  }
+                </figure>
+              }
+            </div>
+            <div class="form-text mt-2">PNG, JPG or WEBP up to 4 MB each. Select several files at once to upload them together. Customers see the cover first and can swipe through the rest.</div>
+          }
         </div>
       </section>
     </div>
@@ -100,6 +118,8 @@
 <style>
   .image-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .75rem; }
   .image-grid figure { height: 140px; margin: 0; border-radius: .5rem; overflow: hidden; position: relative; background: #f1f2f4; }
+  .image-grid .image-open { width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
   .image-grid img { width: 100%; height: 100%; object-fit: cover; }
-  .image-grid button { position: absolute; top: .5rem; right: .5rem; }
+  .image-grid .cover-badge { position: absolute; top: .5rem; left: .5rem; }
+  .image-grid .image-actions { position: absolute; left: .4rem; right: .4rem; bottom: .4rem; display: flex; gap: .25rem; }
 </style>

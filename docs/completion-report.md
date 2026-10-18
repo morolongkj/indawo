@@ -54,7 +54,7 @@ The new backend suites cover: tenant and branch isolation, permissions, module-d
 
 ## 5. Remaining optional enhancements
 
-Booking.com, Airbnb or channel-manager integration · AI pricing · loyalty points · advanced POS · payroll · full accounting ERP / general ledger · offline mobile sync · map-based marketplace · ratings and reviews · native mobile apps (the API is ready for them).
+Booking.com, Airbnb or channel-manager integration · AI pricing · loyalty points · advanced POS · payroll · full accounting ERP / general ledger · offline mobile sync · native mobile apps (the API is ready for them).
 
 ## 6. Known limitations
 
@@ -63,10 +63,8 @@ Booking.com, Airbnb or channel-manager integration · AI pricing · loyalty poin
 * **SaaS billing:** subscriptions are paid manually and recorded by the platform team; no recurring card billing.
 * **Commissions:** settlement is recorded manually; there is no automated collection or tenant invoicing for commissions.
 * **Notifications:** SMS, push and WhatsApp messages are skipped (and logged) until a provider is configured. Email needs SMTP settings.
-* **Recurring booking series:** not implemented (recurrence availability checks exist).
-* **Documents UI:** staff attach documents by record ID from the Documents page. In-context attachment from booking/event screens would be friendlier.
 * **Frontend tests:** cover services and pure logic for every new workflow; full component-interaction tests remain limited.
-* **Storage:** private files sit on the server filesystem (`writable/uploads`). Object storage is not integrated.
+* **Storage:** local disk by default; S3-compatible object storage is opt-in (`storage.driver = s3`, then `php spark indawo:storage-sync`). Presigned direct downloads are not used — files stream through the API so every download is authorised and audited.
 
 ## 7. Production deployment requirements
 

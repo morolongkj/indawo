@@ -6,109 +6,189 @@
         <span>EXPLORE INDAWO</span>
         <h1>Find a place that fits.</h1>
         <form [formGroup]="form" (ngSubmit)="submit()">
-          <label
-            ><span>Looking for</span
-            ><select formControlName="intent">
-              <option value="stays">Stays</option>
-              <option value="venues">Venues</option>
-              <option value="events">Events</option>
-            </select></label
-          ><label
-            ><span>Where</span
-            ><input formControlName="location" placeholder="City or destination" /></label
-          ><label><span>{{ form.controls.intent.value === 'stays' ? 'Check-in' : 'Date' }}</span><input type="date" formControlName="start" /></label>
-          @if (form.controls.intent.value === 'stays') {
+          <label><span>Looking for</span><select formControlName="intent">@for (s of scopes; track s.value) { <option [value]="s.value">{{ s.label }}</option> }</select></label
+          ><label><span>Where</span><input formControlName="location" placeholder="City or destination" /></label
+          ><label><span>{{ form.controls.intent.value === 'stays' ? 'Check-in' : form.controls.intent.value === 'venues' ? 'Date' : 'From' }}</span><input type="date" formControlName="start" /></label>
+          @if (form.controls.intent.value === 'all') {
+            <label><span>To</span><input type="date" formControlName="end" /></label>
+          } @else if (form.controls.intent.value === 'stays') {
             <label><span>Check-out</span><input type="date" formControlName="end" /></label>
             <label><span>Adults</span><input type="number" min="1" formControlName="adults" /></label>
             <label><span>Children</span><input type="number" min="0" formControlName="children" /></label>
             <label><span>Rooms</span><input type="number" min="1" formControlName="rooms" /></label>
           } @else if (form.controls.intent.value === 'venues') {
-            <label><span>Capacity</span><input type="number" min="1" formControlName="guests" /></label>
-            <label><span>Venue type</span><input formControlName="category" placeholder="Hall, boardroom…" /></label>
+            <label><span>Guests</span><input type="number" min="1" formControlName="guests" /></label>
           } @else {
-            <label><span>Event type</span><select formControlName="event_type"><option value="">Any</option>@for (t of eventTypes; track t) { <option [value]="t">{{ t }}</option> }</select></label>
+            <label><span>To</span><input type="date" formControlName="end" /></label>
           }
           <button><i class="bi bi-search"></i>Search</button>
         </form>
       </div>
     </section>
+
     <section class="market-container results-section">
-      @if (loading()) {
-        <div class="results-head"><span class="skeleton" style="width: 220px"></span></div>
-        <div class="results-grid">
-          @for (n of [1, 2, 3, 4, 5, 6]; track n) {
-            <div class="result-skeleton"><span></span><i></i><i></i></div>
+      @if (failed()) {
+        <div class="empty-results"><i class="bi bi-cloud-slash"></i><h2>We couldn’t load places right now.</h2><p>Please try your search again.</p></div>
+      } @else {
+        <nav class="scope-tabs" aria-label="Categories">
+          @for (s of scopes; track s.value) {
+            <button type="button" [class.active]="intent() === s.value" [attr.aria-current]="intent() === s.value ? 'page' : null" (click)="setScope(s.value)">
+              <i class="bi" [class]="s.icon"></i>{{ s.label }}@if (intent() === 'all' && s.value !== 'all' && categoryCount()[s.value] !== undefined) { <em>{{ categoryCount()[s.value] }}</em> }
+            </button>
           }
-        </div>
-      } @else if (failed()) {
-        <div class="empty-results">
-          <i class="bi bi-cloud-slash"></i>
-          <h2>We couldn’t load places right now.</h2>
-          <p>Please try your search again.</p>
-        </div>
-      } @else if (result(); as found) {
-        <app-advert-slot [adverts]="found.adverts['SEARCH_TOP'] || []" />
-        <div class="results-head">
-          <div>
-            <span>{{
-              found.intent === 'stays' ? 'STAYS' : found.intent === 'events' ? 'EVENTS' : 'VENUES'
-            }}</span>
-            <h2>{{ found.total }} {{ found.intent === 'events' ? (found.total === 1 ? 'event' : 'events') : (found.total === 1 ? 'place' : 'places') }} found</h2>
-          </div>
-          <button type="button" disabled title="Map view is coming later">
-            <i class="bi bi-map"></i>Map view
-          </button>
-        </div>
-        @if (!found.items.length) {
-          <div class="empty-results">
-            <i class="bi bi-compass"></i>
-            <h2>No {{ found.intent }} found.</h2>
-            <p>
-              {{
-                found.intent === 'events'
-                  ? 'No public events match yet. Try another date or explore venues.'
-                  : 'Try adjusting your dates, destination or guest count.'
-              }}
-            </p>
-            @if (found.intent === 'events') {
-              <button type="button" (click)="form.controls.intent.setValue('venues'); submit()">
-                Explore venues
-              </button>
-            }
-          </div>
-        } @else {
-          <div class="results-layout">
-            <aside>
-              <h3>Refine your search</h3>
-              <label
-                >Venue or stay type<input
-                  [formControl]="form.controls.category"
-                  placeholder="e.g. meeting room"
-              /></label>
-              <p>
-                <i class="bi bi-info-circle"></i> Amenity and price filters will appear as more
-                marketplace inventory becomes available.
-              </p>
+        </nav>
+        <div class="results-layout">
+            <aside class="filters" [class.open]="filtersOpen()" aria-label="Filters">
+              <div class="filters-head"><h3>Filter by</h3><button type="button" class="close-filters" (click)="filtersOpen.set(false)" aria-label="Close filters"><i class="bi bi-x-lg"></i></button></div>
+
+              <fieldset>
+                <legend>Your budget {{ intent() === 'stays' ? '(per night)' : intent() === 'events' ? '(ticket price)' : '' }}</legend>
+                <form class="budget" [formGroup]="budget" (ngSubmit)="applyBudget()">
+                  <input type="number" min="0" formControlName="min" [placeholder]="facets()?.price?.min ?? 'Min'" aria-label="Minimum price" />
+                  <span>–</span>
+                  <input type="number" min="0" formControlName="max" [placeholder]="facets()?.price?.max ?? 'Max'" aria-label="Maximum price" />
+                  <button type="submit">Apply</button>
+                </form>
+              </fieldset>
+
+              @if (intent() === 'events' && facets()?.event_types?.length) {
+                <fieldset>
+                  <legend>Event type</legend>
+                  @for (t of facets()!.event_types!; track t.value) {
+                    <label class="check"><input type="checkbox" [checked]="filters().event_types.includes(t.value)" (change)="toggle('event_types', t.value)" /><span>{{ label(t.value) }}</span><em>{{ t.count }}</em></label>
+                  }
+                </fieldset>
+              }
+
+              <fieldset>
+                <legend>Popular filters</legend>
+                @if (intent() === 'events') {
+                  <label class="check"><input type="checkbox" [checked]="filters().free" (change)="update({ free: !filters().free })" /><span>Free entry</span><em>{{ facets()?.popular?.free ?? 0 }}</em></label>
+                }
+                @if (intent() === 'stays') {
+                  <label class="check"><input type="checkbox" [checked]="filters().free_cancellation" (change)="update({ free_cancellation: !filters().free_cancellation })" /><span>Free cancellation</span><em>{{ facets()?.popular?.free_cancellation ?? 0 }}</em></label>
+                  <label class="check"><input type="checkbox" [checked]="filters().breakfast" (change)="update({ breakfast: !filters().breakfast })" /><span>Breakfast included</span><em>{{ facets()?.popular?.breakfast ?? 0 }}</em></label>
+                }
+                @if (intent() !== 'events') {
+                  <label class="check"><input type="checkbox" [checked]="filters().instant" (change)="update({ instant: !filters().instant })" /><span>Instant confirmation</span><em>{{ facets()?.popular?.instant ?? 0 }}</em></label>
+                }
+              </fieldset>
+
+              @if (intent() !== 'events') {
+              <fieldset>
+                <legend>Guest rating</legend>
+                <label class="check"><input type="radio" name="rating" [checked]="!filters().min_rating" (change)="update({ min_rating: '' })" /><span>Any rating</span></label>
+                @for (r of facets()?.ratings ?? []; track r.value) {
+                  <label class="check"><input type="radio" name="rating" [checked]="filters().min_rating === '' + r.value" (change)="update({ min_rating: '' + r.value })" /><span>{{ r.value === 5 ? '5★ only' : r.value + '★ and up' }}</span><em>{{ r.count }}</em></label>
+                }
+              </fieldset>
+              }
+
+              @if ((intent() === 'stays' || intent() === 'venues') && facets()?.types?.length) {
+                <fieldset>
+                  <legend>{{ intent() === 'stays' ? 'Property type' : 'Space type' }}</legend>
+                  @for (t of facets()!.types!; track t.value) {
+                    <label class="check"><input type="checkbox" [checked]="filters().types.includes(t.value)" (change)="toggle('types', t.value)" /><span>{{ t.value }}</span><em>{{ t.count }}</em></label>
+                  }
+                </fieldset>
+              }
+
+              @if ((intent() === 'stays' || intent() === 'venues') && facets()?.amenities?.length) {
+                <fieldset>
+                  <legend>Facilities</legend>
+                  @for (a of visibleAmenities(); track a.value) {
+                    <label class="check"><input type="checkbox" [checked]="filters().amenities.includes(a.value)" (change)="toggle('amenities', a.value)" /><span>{{ a.value }}</span><em>{{ a.count }}</em></label>
+                  }
+                  @if (facets()!.amenities!.length > 8) {
+                    <button type="button" class="link-button" (click)="showAllAmenities.set(!showAllAmenities())">{{ showAllAmenities() ? 'Show fewer' : 'Show all ' + facets()!.amenities!.length }}</button>
+                  }
+                </fieldset>
+              }
+
+              @if (intent() !== 'events') {
+              <fieldset>
+                <legend>Distance</legend>
+                @if (near()) {
+                  <label class="stacked">Within<select (change)="update({ radius_km: $any($event.target).value })">@for (km of ['5', '10', '25', '50', '100']; track km) { <option [value]="km" [selected]="km === filters().radius_km">{{ km }} km</option> }</select></label>
+                  <button type="button" class="link-button" (click)="update({ near_lat: '', near_lng: '', sort: filters().sort === 'distance' ? 'recommended' : filters().sort })"><i class="bi bi-x-circle"></i> Clear location</button>
+                } @else {
+                  <button type="button" class="link-button" [disabled]="locating()" (click)="nearMe()"><i class="bi bi-crosshair"></i> {{ locating() ? 'Finding you…' : 'Search near me' }}</button>
+                }
+                @if (locationError()) { <p class="small text-danger mb-0">{{ locationError() }}</p> }
+                @if (intent() === 'all' && near()) { <p class="hint">Showing places near you; events are not included in a distance search.</p> }
+              </fieldset>
+              }
+              <button type="button" class="show-results" (click)="filtersOpen.set(false)">Show {{ result()?.total ?? 0 }} results</button>
             </aside>
-            <div class="results-grid">
-              @for (item of found.items; track item.id) {
-                @if (found.intent === 'events') { <app-event-card [event]="asEvent(item)" /> } @else { <app-market-resource-card [resource]="asResource(item)" /> }
+
+          <div class="results-main">
+            <app-advert-slot [adverts]="result()?.adverts?.['SEARCH_TOP'] || []" />
+            <div class="results-head">
+              <div>
+                <span>{{ intent() === 'all' ? 'EVERYTHING' : intent().toUpperCase() }}{{ form.controls.location.value ? ' · ' + form.controls.location.value.toUpperCase() : '' }}</span>
+                <h2 aria-live="polite">
+                  @if (loading() && !result()) { Searching… }
+                  @else { {{ result()?.total ?? 0 }} {{ noun() }} found }
+                </h2>
+              </div>
+              <div class="results-tools">
+                <button type="button" class="filters-toggle" (click)="filtersOpen.set(true)"><i class="bi bi-sliders"></i>Filters@if (chips().length) { <b>{{ chips().length }}</b> }</button>
+                <label class="sort">Sort by<select (change)="update({ sort: $any($event.target).value })">@for (o of sortOptions(); track o.value) { <option [value]="o.value" [selected]="o.value === filters().sort">{{ o.label }}</option> }</select></label>
+                @if (intent() !== 'events') {
+                  @if (filters().view === 'map') { <button type="button" (click)="setView('list')"><i class="bi bi-list-ul"></i>List</button> }
+                  @else { <button type="button" (click)="setView('map')"><i class="bi bi-map"></i>Map</button> }
+                }
+              </div>
+            </div>
+
+            @if (chips().length) {
+              <div class="chips" aria-label="Active filters">
+                @for (chip of chips(); track chip.label) { <button type="button" (click)="update(chip.patch)">{{ chip.label }} <i class="bi bi-x"></i></button> }
+                <button type="button" class="clear" (click)="clearAll()">Clear all</button>
+              </div>
+            }
+
+            <div class="results-body" [class.is-loading]="loading()">
+              @if (loading() && !result()) {
+                <div class="results-grid">@for (n of [1, 2, 3, 4, 5, 6]; track n) { <div class="result-skeleton"><span></span><i></i><i></i></div> }</div>
+              } @else if (result(); as found) {
+                @if (!found.items.length) {
+                  <div class="empty-results">
+                    <i class="bi bi-compass"></i>
+                    <h2>Nothing matches your search yet.</h2>
+                    <p>{{ chips().length ? 'Try removing a filter.' : intent() === 'events' ? 'Try other dates, or explore venues.' : 'Try other dates, a different destination or fewer guests.' }}</p>
+                    @if (chips().length) { <button type="button" (click)="clearAll()">Clear all filters</button> }
+                  </div>
+                } @else if (filters().view === 'map' && intent() !== 'events') {
+                  <app-results-map [pins]="pins()" [missing]="unmapped()" [center]="near()" (selected)="openPin($event)" />
+                } @else {
+                  <div class="results-grid">
+                    @for (item of found.items; track item.id) {
+                      @if (isEvent(item)) { <app-event-card [event]="asEvent(item)" /> } @else { <app-market-resource-card [resource]="asResource(item)" /> }
+                    }
+                  </div>
+                }
+
+                @if (found.total > 0) {
+                  <nav class="search-pagination" aria-label="Search result pages">
+                    <span class="range">@if (range(); as r) { Showing {{ r.from }}–{{ r.to }} of {{ found.total }} }</span>
+                    @if (pages().length) {
+                      <div class="pages">
+                        <button type="button" [disabled]="found.page === 1" (click)="goTo(found.page - 1)" aria-label="Previous page"><i class="bi bi-chevron-left"></i></button>
+                        @for (p of pages(); track $index) {
+                          @if (p === null) { <span class="gap">…</span> }
+                          @else { <button type="button" [class.active]="p === found.page" [attr.aria-current]="p === found.page ? 'page' : null" (click)="goTo(p)">{{ p }}</button> }
+                        }
+                        <button type="button" [disabled]="found.page === found.last_page" (click)="goTo(found.page + 1)" aria-label="Next page"><i class="bi bi-chevron-right"></i></button>
+                      </div>
+                    }
+                    <label class="per-page">Per page<select (change)="update({ per_page: +$any($event.target).value })">@for (n of perPageOptions; track n) { <option [value]="'' + n" [selected]="n === filters().per_page">{{ n }}</option> }</select></label>
+                  </nav>
+                }
               }
             </div>
           </div>
-        }
-        @if (found.total > found.per_page) {
-          <nav class="search-pagination" aria-label="Search pages">
-            <button [disabled]="found.page === 1" (click)="page(found.page - 1)">Previous</button
-            ><span>Page {{ found.page }}</span
-            ><button
-              [disabled]="found.page * found.per_page >= found.total"
-              (click)="page(found.page + 1)"
-            >
-              Next
-            </button>
-          </nav>
-        }
+        </div>
       }
     </section>
   </main>

@@ -2,7 +2,8 @@
   "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
   "version": 1,
   "cli": {
-    "packageManager": "npm"
+    "packageManager": "npm",
+    "analytics": false
   },
   "newProjectRoot": "projects",
   "projects": {
@@ -46,7 +47,8 @@
               }
             },
             "allowedCommonJsDependencies": [
-              "jsqr"
+              "jsqr",
+              "leaflet"
             ]
           },
           "configurations": {
@@ -59,7 +61,7 @@
                 },
                 {
                   "type": "anyComponentStyle",
-                  "maximumWarning": "19kB",
+                  "maximumWarning": "21kB",
                   "maximumError": "22kB"
                 }
               ],

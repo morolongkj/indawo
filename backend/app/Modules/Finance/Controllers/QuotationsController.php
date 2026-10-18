@@ -35,7 +35,7 @@ final class QuotationsController extends ApiController
     {
         $filters = $this->validated([
             'branch_id' => 'permit_empty|is_uuid', 'customer_id' => 'permit_empty|is_uuid', 'booking_id' => 'permit_empty|is_uuid',
-            'event_id' => 'permit_empty|is_uuid', 'status' => 'permit_empty|in_list[' . implode(',', QuotationModel::STATUSES) . ']',
+            'event_id' => 'permit_empty|is_uuid', 'status' => 'permit_empty|in_list[open,' . implode(',', QuotationModel::STATUSES) . ']',
         ], $this->request->getGet() ?? []);
 
         return $this->paginated($this->service()->paginate($this->listParams(), $filters));

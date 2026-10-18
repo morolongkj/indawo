@@ -56,6 +56,16 @@ final class OrganisationController extends ApiController
         return $this->ok($this->service()->updateBranding($data), 'Branding updated.');
     }
 
+    public function uploadHero(): ResponseInterface
+    {
+        return $this->ok($this->service()->uploadHero($this->request->getFile('hero')), 'Header image uploaded.');
+    }
+
+    public function removeHero(): ResponseInterface
+    {
+        return $this->ok($this->service()->removeHero(), 'Header image removed.');
+    }
+
     public function uploadLogo(): ResponseInterface
     {
         return $this->ok($this->service()->uploadLogo($this->request->getFile('logo')), 'Logo uploaded.');

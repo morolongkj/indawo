@@ -236,6 +236,10 @@ export class ResourcesService {
   removeImage(id: string, index: number): Observable<Resource> {
     return this.api.delete(`resources/${id}/images/${index}`);
   }
+  /** `order` lists the current image indexes in their new order; the first becomes the cover. */
+  reorderImages(id: string, order: number[]): Observable<Resource> {
+    return this.api.put(`resources/${id}/images/order`, { order });
+  }
 
   // pricing
   priceRules(resourceId: string): Observable<PriceRule[]> {

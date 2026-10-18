@@ -1,0 +1,69 @@
+<div class="market-page hiw-page">
+  <app-public-header />
+  <main>
+    <section class="hiw-hero">
+      <div class="market-container">
+        <span class="kicker">HOW IT WORKS</span>
+        <h1>{{ audience() === 'guests' ? 'Find it, book it, enjoy it.' : 'Your bookings and operations, in one place.' }}</h1>
+        <p>
+          {{ audience() === 'guests'
+            ? 'Indawo connects you directly with lodges, venues and event organisers — with live availability, clear prices and one place to manage it all.'
+            : 'Indawo gives hospitality, venue and event businesses a branded booking page, a marketplace audience and the tools to run every booking end to end.' }}
+        </p>
+        <div class="audience-switch" role="tablist" aria-label="Who is this for?">
+          <button type="button" role="tab" [attr.aria-selected]="audience() === 'guests'" [class.active]="audience() === 'guests'" (click)="setAudience('guests')"><i class="bi bi-person"></i>I'm booking</button>
+          <button type="button" role="tab" [attr.aria-selected]="audience() === 'businesses'" [class.active]="audience() === 'businesses'" (click)="setAudience('businesses')"><i class="bi bi-building"></i>I run a business</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="market-container hiw-steps" role="tabpanel">
+      <ol>
+        @for (step of audience() === 'guests' ? guestSteps : businessSteps; track step.title; let i = $index) {
+          <li>
+            <div class="step-marker"><span>{{ (i + 1).toString().padStart(2, '0') }}</span><i class="bi" [class]="step.icon"></i></div>
+            <div class="step-body">
+              <h2>{{ step.title }}</h2>
+              <p>{{ step.text }}</p>
+              <ul>@for (point of step.points; track point) { <li><i class="bi bi-check2"></i>{{ point }}</li> }</ul>
+            </div>
+          </li>
+        }
+      </ol>
+    </section>
+
+    <section class="hiw-cta">
+      <div class="market-container">
+        @if (audience() === 'guests') {
+          <div><h2>Ready to find your place?</h2><p>Search stays, venues and events with live availability.</p></div>
+          <div class="cta-actions">
+            <a class="cta-primary" routerLink="/search" [queryParams]="{ intent: 'stays' }">Find a stay</a>
+            <a class="cta-secondary" routerLink="/search" [queryParams]="{ intent: 'venues' }">Find a venue</a>
+            <a class="cta-secondary" routerLink="/search" [queryParams]="{ intent: 'events' }">See events</a>
+          </div>
+        } @else {
+          <div><h2>Bring your business online.</h2><p>Start with a free trial. Set up in an afternoon.</p></div>
+          <div class="cta-actions">
+            <a class="cta-primary" routerLink="/register">List your business</a>
+            <a class="cta-secondary" routerLink="/login">Log in</a>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="market-container hiw-faq">
+      <span class="kicker dark">QUESTIONS</span>
+      <h2>Frequently asked</h2>
+      @for (faq of faqs; track faq.q) {
+        @if (faq.for === audience()) {
+          <details><summary>{{ faq.q }}<i class="bi bi-plus-lg" aria-hidden="true"></i></summary><p>{{ faq.a }}</p></details>
+        }
+      }
+      <p class="faq-switch">
+        {{ audience() === 'guests' ? 'Run a lodge, venue or events business?' : 'Looking to book instead?' }}
+        <button type="button" (click)="setAudience(audience() === 'guests' ? 'businesses' : 'guests')">{{ audience() === 'guests' ? 'See how Indawo works for businesses' : 'See how booking works' }} <i class="bi bi-arrow-right"></i></button>
+      </p>
+    </section>
+  </main>
+  <app-public-footer />
+</div>

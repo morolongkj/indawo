@@ -85,11 +85,39 @@ final class AuthTest extends TestCase
     {
         $first  = $this->json($this->login())['data'];
         $second = $this->json($this->api('post', 'auth/refresh', null, ['refresh_token' => $first['refresh_token']]))['data'];
+        $this->ageRotation($first['refresh_token'], 120);
 
-        // Attacker replays the old token
+        // Attacker replays the old token long after it was rotated
         $this->assertApiError($this->api('post', 'auth/refresh', null, ['refresh_token' => $first['refresh_token']]), 401, 'REFRESH_TOKEN_REUSED');
         // Legitimate newer token is now dead too
         $this->assertApiError($this->api('post', 'auth/refresh', null, ['refresh_token' => $second['refresh_token']]), 401, 'REFRESH_TOKEN_REUSED');
+    }
+
+    public function testReusingJustRotatedTokenKeepsTheSessionAlive(): void
+    {
+        // Two tabs refresh with the same token moments apart (or a response was lost).
+        $first  = $this->json($this->login())['data'];
+        $second = $this->expect($this->api('post', 'auth/refresh', null, ['refresh_token' => $first['refresh_token']]), 200)['data'];
+        $third  = $this->expect($this->api('post', 'auth/refresh', null, ['refresh_token' => $first['refresh_token']]), 200)['data'];
+
+        $this->api('get', 'auth/me', $third['access_token'])->assertStatus(200);
+        $this->expect($this->api('post', 'auth/refresh', null, ['refresh_token' => $second['refresh_token']]), 200);
+        $this->expect($this->api('post', 'auth/refresh', null, ['refresh_token' => $third['refresh_token']]), 200);
+    }
+
+    public function testGraceWindowDoesNotReviveALoggedOutSession(): void
+    {
+        $first  = $this->json($this->login())['data'];
+        $second = $this->json($this->api('post', 'auth/refresh', null, ['refresh_token' => $first['refresh_token']]))['data'];
+        $this->api('post', 'auth/logout', $second['access_token'], ['refresh_token' => $second['refresh_token']])->assertStatus(200);
+
+        $this->assertApiError($this->api('post', 'auth/refresh', null, ['refresh_token' => $first['refresh_token']]), 401);
+    }
+
+    private function ageRotation(string $refreshToken, int $seconds): void
+    {
+        db_connect()->table('refresh_tokens')->where('id', explode('.', $refreshToken)[0])
+            ->update(['revoked_at' => date('Y-m-d H:i:s', time() - $seconds)]);
     }
 
     public function testLogoutRevokesRefreshToken(): void

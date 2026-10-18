@@ -317,6 +317,25 @@
   min-width: 0;
   scroll-snap-align: start;
 }
+.event-carousel {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 2.8rem) / 3);
+  gap: 1.4rem;
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  scroll-behavior: smooth;
+  scroll-snap-type: inline mandatory;
+  scrollbar-width: none;
+}
+.event-carousel::-webkit-scrollbar {
+  display: none;
+}
+.event-carousel app-event-card {
+  display: block;
+  min-width: 0;
+  scroll-snap-align: start;
+}
 .location-section {
   background: #f5f4f0;
 }
@@ -553,7 +572,8 @@
   .category-row {
     grid-auto-columns: calc((100% - 2.4rem) / 4);
   }
-  .gathering-carousel {
+  .gathering-carousel,
+  .event-carousel {
     grid-auto-columns: calc((100% - 1.4rem) / 2);
   }
   .trust-section > div {
@@ -625,7 +645,8 @@
   .featured-carousel {
     grid-auto-columns: 88%;
   }
-  .gathering-carousel {
+  .gathering-carousel,
+  .event-carousel {
     grid-auto-columns: 88%;
   }
   .category-row {
@@ -649,3 +670,6 @@
     min-height: 190px;
   }
 }
+
+.how-more { text-align: center; margin-top: 1.6rem; }
+.how-more a { color: #1e513b; font-weight: 700; }

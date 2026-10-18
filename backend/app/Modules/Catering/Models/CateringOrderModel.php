@@ -15,6 +15,9 @@ class CateringOrderModel extends TenantScopedModel
     protected ?string $branchColumn = 'branch_id';
     protected $allowedFields = [
         'branch_id', 'customer_id', 'booking_id', 'event_id', 'order_number', 'title', 'status', 'guest_count', 'currency', 'total',
-        'notes', 'kitchen_notes', 'confirmed_at', 'cancelled_at', 'created_by',
+        'notes', 'kitchen_notes', 'confirmed_at', 'cancelled_at', 'created_by', 'source',
     ];
+
+    /** internal = created by staff; public_package = requested with a public package booking. */
+    public const SOURCES = ['internal', 'public_package'];
 }

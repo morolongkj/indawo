@@ -4,6 +4,7 @@ namespace App\Modules\Customers\Controllers;
 
 use App\Core\Http\ApiController;
 use App\Modules\Customers\Models\CustomerModel;
+use App\Modules\Customers\Services\CustomerMergeService;
 use App\Modules\Customers\Services\CustomerService;
 use CodeIgniter\HTTP\ResponseInterface;
 
@@ -32,7 +33,7 @@ final class CustomersController extends ApiController
             'billing_address'     => 'permit_empty|is_array_value',
             'notes'               => 'permit_empty|string|max_length[5000]',
             'status'              => 'permit_empty|in_list[' . implode(',', CustomerModel::STATUSES) . ']',
-            'source'              => 'permit_empty|in_list[internal,walk_in,phone,public_booking_page,marketplace,api]',
+            'source'              => 'permit_empty|in_list[internal,walk_in,phone,public_booking_page,marketplace,api,portal]',
         ];
     }
 
@@ -65,5 +66,31 @@ final class CustomersController extends ApiController
         $this->service()->delete($id);
 
         return $this->ok(null, 'Customer deleted.');
+    }
+
+    public function duplicates(): ResponseInterface
+    {
+        return $this->ok($this->mergeService()->duplicates());
+    }
+
+    public function mergePreview(string $id, string $sourceId): ResponseInterface
+    {
+        return $this->ok($this->mergeService()->preview($id, $sourceId));
+    }
+
+    public function merge(string $id): ResponseInterface
+    {
+        $data = $this->validated([
+            'source_id' => 'required|is_uuid',
+            'fields' => 'permit_empty|string_list',
+        ]);
+        $fields = is_array($data['fields'] ?? null) ? array_values($data['fields']) : [];
+
+        return $this->ok($this->mergeService()->merge($id, $data['source_id'], $fields), 'Customers merged.');
+    }
+
+    private function mergeService(): CustomerMergeService
+    {
+        return new CustomerMergeService($this->context(), service('audit'));
     }
 }

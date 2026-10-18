@@ -25,6 +25,8 @@ export interface Organisation {
   tax_number: string | null;
   registration_number: string | null;
   logo_url: string | null;
+  /** Public page header image: uploaded image, else the banner URL; null = default image. */
+  hero_image_url?: string | null;
   branding: Branding;
   status: TenantStatus;
   trial_ends_at: string | null;
@@ -35,6 +37,8 @@ export interface Branding {
   primary_color?: string;
   secondary_color?: string;
   banner_url?: string;
+  /** Storage key of the uploaded header image (set by the upload endpoint). */
+  hero_image_path?: string;
   tagline?: string;
   about?: string;
   contact_email?: string;

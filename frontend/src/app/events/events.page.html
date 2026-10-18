@@ -38,6 +38,7 @@
       <button [class.active]="tab() === 'programme'" (click)="setTab('programme')">Programme</button>
       <button [class.active]="tab() === 'attendees'" (click)="setTab('attendees')">Attendees</button>
       @if (canTickets()) { <button [class.active]="tab() === 'tickets'" (click)="setTab('tickets')">Ticket types</button> }
+      @if (canDocuments) { <button [class.active]="tab() === 'documents'" (click)="setTab('documents')">Documents</button> }
     </nav>
   }
 
@@ -112,6 +113,8 @@
       } @empty { <tr><td colspan="5" class="text-center text-muted-2 py-4">No attendees yet.</td></tr> }
     </tbody></table></div>
   }
+
+  @if (tab() === 'documents' && selected(); as e) { <app-record-documents ownerType="event" [ownerId]="e.id" /> }
 
   @if (tab() === 'tickets') {
     <div class="table-responsive border rounded mb-3"><table class="table"><thead><tr><th>Ticket type</th><th class="text-end">Price</th><th class="text-end">Sold</th><th class="in-hide-mobile">On sale</th><th>Status</th><th></th></tr></thead><tbody>

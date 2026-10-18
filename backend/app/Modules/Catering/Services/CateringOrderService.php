@@ -105,6 +105,7 @@ final class CateringOrderService
                 'notes' => $data['notes'] ?? null,
                 'kitchen_notes' => $data['kitchen_notes'] ?? null,
                 'created_by' => $this->context->userId(),
+                'source' => in_array($data['source'] ?? null, CateringOrderModel::SOURCES, true) ? $data['source'] : 'internal',
             ]);
             $this->replaceItems($id, $branchId, $items);
             $this->replaceDietary($id, $data['dietary_requirements'] ?? []);
@@ -139,6 +140,25 @@ final class CateringOrderService
         $this->audit->log('catering.order_updated', 'catering_order', $id, ['total' => $order['total']], ['total' => $this->load($id)['total']]);
 
         return $this->find($id);
+    }
+
+    /**
+     * Public package orders follow their booking: confirmed with it, cancelled
+     * with it. Staff-created orders are never changed automatically.
+     */
+    public static function onBookingStatusChanged(array $event): void
+    {
+        $context = service('tenantContext');
+        $to = $event['to'] ?? null;
+        if (! in_array($to, ['confirmed', 'cancelled', 'no_show'], true) || ! $context->hasTenant() || ! service('moduleService')->isEnabled('catering', $context->tenantId())) {
+            return;
+        }
+        $service = self::make();
+        $orders = (new CateringOrderModel())->where('booking_id', $event['booking_id'] ?? '')->where('source', 'public_package')
+            ->whereIn('status', $to === 'confirmed' ? ['draft'] : ['draft', 'confirmed'])->findAll();
+        foreach ($orders as $order) {
+            $service->transition($order['id'], $to === 'confirmed' ? 'confirmed' : 'cancelled');
+        }
     }
 
     public function transition(string $id, string $to): array

@@ -94,7 +94,7 @@ export interface BookingSettings {
 
 export interface MarketplaceProfile {
   marketplace_enabled: boolean; public_profile_enabled: boolean; headline: string | null; description: string | null;
-  cover_image_url: string | null; business_types: string[]; is_featured: boolean; is_promoted: boolean;
+  cover_image_url: string | null; business_types: string[]; is_featured: boolean; is_promoted: boolean; review_moderation?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -117,6 +117,16 @@ export class SettingsService {
     const form = new FormData();
     form.append('logo', file);
     return this.api.upload<Organisation>('organisation/logo', form);
+  }
+
+  uploadHero(file: File): Observable<Organisation> {
+    const form = new FormData();
+    form.append('hero', file);
+    return this.api.upload<Organisation>('organisation/hero', form);
+  }
+
+  removeHero(): Observable<Organisation> {
+    return this.api.delete<Organisation>('organisation/hero');
   }
 
   modules(): Observable<ModuleState[]> {

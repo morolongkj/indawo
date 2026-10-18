@@ -89,12 +89,15 @@ class DemoBusinessSeeder extends Seeder
             ]]);
         }
         if (PackageService::make()->all() === []) {
+            // Link components to the real hall and meals so public package requests reserve them.
+            $hall = (new \App\Modules\Resources\Models\ResourceModel())->where('name', 'Grand Conference Hall')->first()['id'] ?? null;
+            $meal = static fn (string $name) => (new \App\Modules\Catering\Models\MealPackageModel())->where('name', $name)->first()['id'] ?? null;
             PackageService::make()->save(['name' => 'Conference Package', 'package_type' => 'conference', 'pricing_type' => 'per_person', 'price' => 450, 'minimum_quantity' => 20, 'is_public' => true, 'components' => [
-                ['component_type' => 'resource', 'description' => 'Conference hall (full day)'], ['component_type' => 'meal_package', 'description' => 'Morning tea, lunch and afternoon tea'],
+                ['component_type' => 'resource', 'description' => 'Conference hall (full day)', 'reference_id' => $hall], ['component_type' => 'meal_package', 'description' => 'Morning tea, lunch and afternoon tea', 'reference_id' => $meal('Conference lunch')],
                 ['component_type' => 'equipment', 'description' => 'Projector and PA system'],
             ]]);
             PackageService::make()->save(['name' => 'Wedding Package', 'package_type' => 'wedding', 'pricing_type' => 'per_person', 'price' => 650, 'minimum_quantity' => 50, 'is_public' => true, 'components' => [
-                ['component_type' => 'resource', 'description' => 'Hall and garden ceremony area'], ['component_type' => 'meal_package', 'description' => 'Three-course dinner'],
+                ['component_type' => 'resource', 'description' => 'Hall and garden ceremony area', 'reference_id' => $hall], ['component_type' => 'meal_package', 'description' => 'Three-course dinner', 'reference_id' => $meal('Gala dinner')],
                 ['component_type' => 'service', 'description' => 'Decor and setup'],
             ]]);
         }
